@@ -1,5 +1,6 @@
 from app.core.config import NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD
-from neo4j import GraphDatabase
+import neo4j
+from py2neo import Graph as Neo4jGraph
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 import json
@@ -12,22 +13,12 @@ class GraphService:
     def __init__(self, llm_service: LLMService, embedding_service: EmbeddingService):
         self.llm_service = llm_service
         self.embedding_service = embedding_service
-        self.driver = GraphDatabase.driver(
-            NEO4J_URI,
-            auth=(NEO4J_USERNAME, NEO4J_PASSWORD),
+        self.graph = Neo4jGraph(
+            url=NEO4J_URI,
+            username=NEO4J_USERNAME,
+            password=NEO4J_PASSWORD
         )
-        # Verify connectivity
-        self.driver.verify_connectivity()
         self._initialize_schema()
-
-    def query(self, cypher: str, params: dict | None = None) -> list[dict]:
-        """Run a Cypher query and return a list of record dicts."""
-        with self.driver.session() as session:
-            result = session.run(cypher, params or {})
-            return [record.data() for record in result]
-
-    def close(self):
-        self.driver.close()
         
     def _initialize_schema(self):
         """Create constraints and indexes in Neo4j"""
@@ -42,7 +33,7 @@ class GraphService:
         
         for constraint in constraints:
             try:
-                self.query(constraint)
+                self.graph.query(constraint)
             except Exception as e:
                 print(f"Constraint/Index already exists or error: {e}")
                 
@@ -106,7 +97,7 @@ class GraphService:
             "author": author
         }
         
-        self.query(query, params) 
+        self.graph.query(query, params) 
         
         # Automatically detect and create relationships
         self._create_relationships(doc_id)
@@ -121,15 +112,15 @@ class GraphService:
         # Get the new document
         doc_query = """
         MATCH (d:Document {id: $doc_id})
-        RETURN d.content as content, d.title as title, d.source as source, d.created_at as created_at
+        RETURN d
         """
-        result = self.query(doc_query, {"doc_id": doc_id})
+        result = self.graph.query(doc_query, {"doc_id": doc_id})
         doc_embeddings = self.embedding_service.get_embeddings_for_doc(doc_id)
         
         if not result:
             return
         
-        new_doc = result[0]
+        new_doc = result[0]['d']
         
         # 1. Create SEMANTIC_SIMILARITY relationships based on embeddings
         self._create_semantic_relationships(doc_id, doc_embeddings)
@@ -149,11 +140,19 @@ class GraphService:
     
     def _create_semantic_relationships(self, doc_id: str, embeddings: list[list[float]], threshold: float = 0.65):
         """Create relationships based on embedding similarity"""
-        # calculamos los 25 documentos más similares con qdrant
+        # Get all other documents with embeddings
+        query = """
+        MATCH (d:Document)
+        WHERE d.id <> $doc_id AND d.embedding IS NOT NULL
+        RETURN d.id as id, d.embedding as embedding
+        """
+        
+        other_docs = self.graph.query(query, {"doc_id": doc_id})
+        # calculamos los 25 documentos más similares con qdrant, devolvemos dict de similar ids y scores
         doc_ids_and_scores = self.embedding_service.query_similar_chunks(embeddings, doc_id, top_k=25)
-        # filtramos por threshold
-        similar_doc_ids_and_scores = [(did, score) for did, score in doc_ids_and_scores if score > threshold]
-        for similar_id, score in similar_doc_ids_and_scores:
+        # filtramos por threshold y nos quedamos con id y score de los similares
+        similar_doc_ids_and_scores = [(doc_id, score) for doc_id, score in doc_ids_and_scores if score > threshold]
+        for doc_id, score in similar_doc_ids_and_scores:
             # Create relationship
             rel_query = """
             MATCH (d1:Document {id: $doc_id})
@@ -162,9 +161,9 @@ class GraphService:
             SET r.score = $similarity
             """
             
-            self.query(rel_query, {
+            self.graph.query(rel_query, {
                 "doc_id": doc_id,
-                "other_id": similar_id,
+                "other_id": doc_id,
                 "similarity": float(score)
             })
             
@@ -198,7 +197,7 @@ class GraphService:
         for chunk in chunks:
             prompt = topic_prompt.format(title=title, content=chunk)
             response_text = self.llm_service.generate_response(prompt)
-            print(f"LLM response for topic extraction:\n{response_text}")
+            
             main_topic = ""
             subtopics = []
             
@@ -224,7 +223,7 @@ class GraphService:
             d.subtopics = $subtopics
         """
         
-        self.query(update_query, {
+        self.graph.query(update_query, {
             "doc_id": doc_id,
             "main_topic": main_topic_final,
             "subtopics": subtopics_final
@@ -242,7 +241,7 @@ class GraphService:
         SET r.topic = d1.main_topic
         """
         
-        self.query(topic_rel_query, {"doc_id": doc_id})
+        self.graph.query(topic_rel_query, {"doc_id": doc_id})
         
         # Create RELATED_SUBTOPIC relationships
         subtopic_rel_query = """
@@ -255,7 +254,7 @@ class GraphService:
         MERGE (d1)-[r:RELATED_SUBTOPIC]->(d2)
         """
         
-        self.query(subtopic_rel_query, {"doc_id": doc_id})
+        self.graph.query(subtopic_rel_query, {"doc_id": doc_id})
     
     def _create_source_relationships(self, doc_id: str, source: str):
         """Create relationships between documents from the same source"""
@@ -268,7 +267,7 @@ class GraphService:
         SET r.source = $source
         """
         
-        self.query(query, {"doc_id": doc_id, "source": source})
+        self.graph.query(query, {"doc_id": doc_id, "source": source})
         
                 
     def _create_temporal_relationships(self, doc_id: str, created_at: str):
@@ -285,7 +284,7 @@ class GraphService:
         SET r.time_diff = duration.between(datetime(d2.created_at), datetime(d1.created_at))
         """
         
-        self.query(query, {"doc_id": doc_id, "created_at": created_at})
+        self.graph.query(query, {"doc_id": doc_id, "created_at": created_at})
                 
     def _create_reference_relationships(self, doc_id: str, content: str):
         """Detect if document references other documents by title"""
@@ -296,7 +295,7 @@ class GraphService:
         RETURN d.id as id, d.title as title
         """
         
-        other_docs = self.query(query, {"doc_id": doc_id})
+        other_docs = self.graph.query(query, {"doc_id": doc_id})
         
         # Check if any titles are mentioned in content
         content_lower = content.lower()
@@ -309,7 +308,7 @@ class GraphService:
                 MERGE (d1)-[r:REFERENCES]->(d2)
                 """
                 
-                self.query(ref_query, {
+                self.graph.query(ref_query, {
                     "doc_id": doc_id,
                     "ref_id": doc['id']
                 })
@@ -325,7 +324,7 @@ class GraphService:
                d.main_topic as main_topic
         """
         
-        return self.query(retrieval_query)
+        return self.graph.query(retrieval_query)
                 
                 
     def visualize_graph(self, limit: int = 50) -> Dict[str, Any]:
@@ -355,7 +354,7 @@ class GraphService:
         }) as relationships
         """
         
-        result = self.query(query, {"limit": limit})
+        result = self.graph.query(query, {"limit": limit})
         return result[0] if result else {"nodes": [], "relationships": []}
 
     def get_document_stats(self) -> Dict[str, Any]:
@@ -371,10 +370,27 @@ class GraphService:
             collect(DISTINCT type(r)) as relationship_types
         """
         
-        result = self.query(query)
+        result = self.graph.query(query)
         return result[0] if result else {}
-
-    def delete_document(self, doc_id: str):
-        """Delete a document node and all its relationships from Neo4j."""
-        query = "MATCH (d:Document {id: $doc_id}) DETACH DELETE d"
-        self.query(query, {"doc_id": doc_id})
+    
+    def get_document_by_id(self, doc_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve a document and its relationships by ID"""
+        query = """
+        MATCH (d:Document {id: $doc_id})
+        OPTIONAL MATCH (d)-[r]->(related)
+        RETURN d.id as id,
+               d.title as title,
+               d.content as content,
+               d.doc_type as doc_type,
+               d.main_topic as main_topic,
+               d.subtopics as subtopics,
+               collect(DISTINCT {
+                   id: related.id,
+                   title: related.title,
+                   type: type(r),
+                   relationship_properties: properties(r)
+               }) as related_documents
+        """
+        
+        result = self.graph.query(query, {"doc_id": doc_id})
+        return result[0] if result else None

@@ -129,8 +129,48 @@ def _validate_url(url: str) -> None:
     except socket.gaierror:
         raise ValueError(f"Cannot resolve hostname: {hostname}")
 
-
 async def _persist(
+    result: dict,
+    request: Request,
+    file_url: str | None = None,
+    source_url: str | None = None,
+) -> str:
+    """Persist the ingestion result: classify, save to MongoDB, index in graph+Qdrant."""
+    content = result.get("content", "")
+    metadata = result.get("metadata")
+    doc_type = str(result.get("type", "text"))
+    graph_service = getattr(request.app.state, "graph_service", None)
+    llm_service = getattr(request.app.state, "llm_service", None)
+    
+    # ponemos titulo a nuestro contenido con un llm
+    if llm_service:
+        try:
+            title_prompt = f"Generate a concise title (max 10 words) for the following content:\n\n{content[:2000]}"
+            title_response = llm_service.generate_response(title_prompt)
+            title = title_response.strip().split("\n")[0][:100]  
+        except Exception:
+            title = ""
+    if graph_service:
+        entry_id = uuid.uuid4().hex
+        doc_id = graph_service.add_document(doc_id=entry_id, content=content, doc_type=doc_type, title=title, metadata=metadata)
+        doc = graph_service.get_document_by_id(doc_id)
+        if doc:
+            result["main_category"] = doc.get("main_topic", "")
+            result["subcategories"] = doc.get("subtopics", [])
+            entry = IngestionEntry.from_result(
+                entry_id=entry_id,
+                result=result,
+                file_url=file_url,
+                source_url=source_url,
+            )
+            col = get_collection("entries")
+            await asyncio.to_thread(col.insert_one, entry.to_mongo())
+            
+    return entry_id
+            
+        
+
+async def _persist_v1(
     result: dict,
     request: Request,
     file_url: str | None = None,
