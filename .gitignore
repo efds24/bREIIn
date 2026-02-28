@@ -26,6 +26,7 @@ ENV/
 
 # ── Environment / secrets ────────────────────────────────────────────────
 .env
+.env.production
 *.local
 backend/.env
 backend/*.local
@@ -77,3 +78,6 @@ coverage/
 # ── Whisper model cache ──────────────────────────────────────────────────
 *.bin
 *.pt
+
+ # -- Deployment / Docker ───────────────────────────────────────────────────────
+deploy.sh

@@ -2,12 +2,15 @@
 // Copyright (c) 2026 bREIIn Contributors
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+const API_KEY = import.meta.env.VITE_API_KEY ?? "";
 
 export interface IngestResponse {
   type: string;
   content: string;
   metadata: Record<string, unknown>;
   entry_id: string;
+  main_category: string;
+  subcategories: string[];
 }
 
 export interface EntryResponse {
@@ -15,6 +18,8 @@ export interface EntryResponse {
   type: string;
   content: string;
   metadata: Record<string, unknown>;
+  main_category: string;
+  subcategories: string[];
   file_url?: string | null;
   source_url?: string | null;
   created_at?: string;
@@ -34,8 +39,12 @@ export async function ingest(params: {
   if (params.url) form.append("url", params.url);
   if (params.text) form.append("text", params.text);
 
+  const headers: Record<string, string> = {};
+  if (API_KEY) headers["X-API-Key"] = API_KEY;
+
   const res = await fetch(`${API_BASE}/ingest`, {
     method: "POST",
+    headers,
     body: form,
   });
 
@@ -62,7 +71,10 @@ export async function fetchEntries(): Promise<EntryResponse[]> {
  * Delete an entry by ID.
  */
 export async function deleteEntry(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/entries/${id}`, { method: "DELETE" });
+  const headers: Record<string, string> = {};
+  if (API_KEY) headers["X-API-Key"] = API_KEY;
+
+  const res = await fetch(`${API_BASE}/entries/${encodeURIComponent(id)}`, { method: "DELETE", headers });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.detail ?? `Error ${res.status}`);

@@ -61,7 +61,11 @@ async def process_audio(
     if not file_bytes:
         raise ValueError("No audio data provided.")
 
-    suffix = ("." + filename.rsplit(".", 1)[-1]) if "." in filename else ".mp3"
+    _ALLOWED_AUDIO_EXT = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".wma", ".aac", ".webm"}
+    suffix = ("."+filename.rsplit(".",1)[-1]) if "." in filename else ".mp3"
+    suffix = suffix.lower()
+    if suffix not in _ALLOWED_AUDIO_EXT:
+        suffix = ".mp3"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
         tmp.write(file_bytes)
         tmp_path = tmp.name

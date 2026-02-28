@@ -6,7 +6,8 @@ export interface Document {
   id: string;
   name: string;
   type: 'enlace' | 'archivo' | 'audio' | 'texto';
-  topics: string[];
+  mainCategory: string;
+  subcategories: string[];
   url?: string;
   content?: string;
   audioUrl?: string;
@@ -65,7 +66,8 @@ export function Archivos() {
       id: entry.id,
       name,
       type: frontType,
-      topics: [],
+      mainCategory: entry.main_category ?? 'General',
+      subcategories: entry.subcategories ?? [],
       ...(frontType === 'enlace' ? { url: resolvedUrl } : {}),
       ...(frontType === 'archivo' ? { url: resolvedUrl } : {}),
       ...(frontType === 'audio' ? { audioUrl: resolvedUrl } : {}),
@@ -156,7 +158,8 @@ export function Archivos() {
           (response.metadata?.filename as string) ??
           (activeTab === 'enlace' ? urlInput : activeTab === 'archivo' ? selectedFile?.name ?? 'Archivo' : textInput.slice(0, 60)),
         type: frontType,
-        topics: [],
+        mainCategory: response.main_category ?? 'General',
+        subcategories: response.subcategories ?? [],
         ...(frontType === 'enlace' ? { url: resolvedUrl } : {}),
         ...(frontType === 'archivo' ? { url: resolvedUrl } : {}),
         ...(frontType === 'audio' ? { audioUrl: resolvedUrl } : {}),
@@ -203,11 +206,13 @@ export function Archivos() {
 
   const handleDocumentClick = (doc: Document) => {
     if (doc.type === 'enlace' && doc.url) {
-      // Abrir enlace en nueva ventana
-      window.open(doc.url, '_blank');
+      if (doc.url.startsWith('http://') || doc.url.startsWith('https://')) {
+        window.open(doc.url, '_blank', 'noopener,noreferrer');
+      }
     } else if (doc.type === 'archivo' && doc.url) {
-      // Abrir archivo en nueva ventana
-      window.open(doc.url, '_blank');
+      if (doc.url.startsWith('http://') || doc.url.startsWith('https://')) {
+        window.open(doc.url, '_blank', 'noopener,noreferrer');
+      }
     } else if (doc.type === 'audio' || doc.type === 'texto') {
       // Mostrar modal para audio o texto
       setViewingDocument(doc);
@@ -287,14 +292,36 @@ export function Archivos() {
                     </div>
 
                     {/* Información del archivo */}
-                    <div className="flex-1">
-                      <h3 className="font-medium mb-1">{doc.name}</h3>
-                      <p className="text-sm text-foreground/60 capitalize">{doc.type}</p>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-medium mb-1 truncate">{doc.name}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="inline-block text-xs px-2 py-0.5 rounded-full text-white"
+                          style={{ backgroundColor: color }}
+                        >
+                          {doc.type}
+                        </span>
+                        <span className="text-xs text-foreground/50">·</span>
+                        <span className="text-xs font-medium text-foreground/70">{doc.mainCategory}</span>
+                        {doc.subcategories.length > 0 && (
+                          <>
+                            <span className="text-xs text-foreground/50">·</span>
+                            {doc.subcategories.map((sub) => (
+                              <span
+                                key={sub}
+                                className="text-xs bg-secondary text-foreground/60 px-2 py-0.5 rounded-full"
+                              >
+                                {sub}
+                              </span>
+                            ))}
+                          </>
+                        )}
+                      </div>
                     </div>
 
-                    {/* Badge de tipo */}
-                    <div className="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm capitalize">
-                      {doc.type}
+                    {/* Badge de categoría */}
+                    <div className="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm whitespace-nowrap">
+                      {doc.mainCategory}
                     </div>
 
                     {/* Botón eliminar */}
@@ -418,6 +445,7 @@ export function Archivos() {
                       onChange={handleFileChange}
                       className="hidden"
                       id="file-upload"
+                      accept=".mp3,.wav,.m4a,.ogg,.flac,.pdf,.docx,.doc,.txt,.md,.csv"
                     />
                     <label
                       htmlFor="file-upload"

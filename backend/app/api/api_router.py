@@ -4,13 +4,18 @@
 Ingestion router — POST /ingest, GET /health
 """
 import asyncio
+import logging
 import os
+import socket
 import uuid
+from ipaddress import ip_address
 from typing import Annotated
+from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
+from app.core.auth import require_api_key
 from app.core.db import get_collection
 from app.core.storage import upload_file, delete_file
 from app.models.entry import IngestionEntry
@@ -19,10 +24,34 @@ from app.processors.detector import InputType, detect_input_type
 from app.processors.document import process_document
 from app.processors.web import process_web
 from app.processors.youtube import process_youtube
+from app.processors.categorizer import classify
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 _STORAGE_ENABLED = bool(os.getenv("GCS_BUCKET"))
+_MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
+_MAX_TEXT_CHARS = 500_000
+
+
+def _validate_url(url: str) -> None:
+    """Block SSRF: reject private IPs, non-http schemes, cloud metadata."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"URL scheme '{parsed.scheme}' not allowed.")
+    hostname = parsed.hostname or ""
+    blocked = {"localhost", "metadata.google.internal", "169.254.169.254"}
+    if hostname in blocked:
+        raise ValueError("URL target is not allowed.")
+    try:
+        resolved = socket.getaddrinfo(hostname, None)
+        for _, _, _, _, addr in resolved:
+            ip = ip_address(addr[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise ValueError("URL resolves to a private/reserved address.")
+    except socket.gaierror:
+        raise ValueError(f"Cannot resolve hostname: {hostname}")
 
 
 async def _persist(
@@ -30,7 +59,12 @@ async def _persist(
     file_url: str | None = None,
     source_url: str | None = None,
 ) -> str:
-    """Save a processed result to MongoDB and return its entry_id."""
+    """Classify, save a processed result to MongoDB, and return its entry_id."""
+    # Auto-classify content
+    cats = classify(result.get("content", ""), result.get("metadata"))
+    result["main_category"] = cats["main_category"]
+    result["subcategories"] = cats["subcategories"]
+
     entry_id = uuid.uuid4().hex
     entry = IngestionEntry.from_result(
         entry_id=entry_id,
@@ -44,7 +78,7 @@ async def _persist(
     return entry_id
 
 
-@router.post("/ingest", summary="Ingest any type of content")
+@router.post("/ingest", summary="Ingest any type of content", dependencies=[Depends(require_api_key)])
 async def ingest(
     file: Annotated[UploadFile | None, File(description="Audio or document file")] = None,
     url: Annotated[str | None, Form(description="YouTube URL, web page, or direct file link")] = None,
@@ -61,6 +95,31 @@ async def ingest(
         raise HTTPException(
             status_code=422,
             detail="Provide at least one of: 'file' (upload), 'url', or 'text'.",
+        )
+
+    # ── Validate URL (SSRF protection) ─────────────────────────────────
+    if url:
+        try:
+            _validate_url(url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+    # ── Enforce upload size limit ──────────────────────────────────────
+    if file:
+        contents = await file.read()
+        if len(contents) > _MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File too large. Max {_MAX_UPLOAD_BYTES // (1024*1024)} MB.",
+            )
+        # Seek back so processors can re-read if needed
+        await file.seek(0)
+
+    # ── Enforce text length limit ──────────────────────────────────────
+    if text and len(text) > _MAX_TEXT_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Text too long. Max {_MAX_TEXT_CHARS:,} characters.",
         )
 
     try:
@@ -177,16 +236,22 @@ async def ingest(
 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except HTTPException:
+        raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Processing error: {exc}")
+        logger.exception("Ingestion failed")
+        raise HTTPException(status_code=500, detail="Internal processing error.")
 
 
 @router.get("/entries", summary="List all ingested entries")
-async def list_entries():
-    """Return every entry stored in MongoDB, newest first."""
+async def list_entries(
+    skip: int = Query(0, ge=0, description="Number of entries to skip"),
+    limit: int = Query(50, ge=1, le=200, description="Max entries to return"),
+):
+    """Return entries stored in MongoDB, newest first (paginated)."""
     col = get_collection("entries")
     docs = await asyncio.to_thread(
-        lambda: list(col.find().sort("created_at", -1))
+        lambda: list(col.find().sort("created_at", -1).skip(skip).limit(limit))
     )
     # Convert ObjectId / datetime for JSON serialisation
     for d in docs:
@@ -196,7 +261,7 @@ async def list_entries():
     return docs
 
 
-@router.delete("/entries/{entry_id}", summary="Delete an entry")
+@router.delete("/entries/{entry_id}", summary="Delete an entry", dependencies=[Depends(require_api_key)])
 async def delete_entry(entry_id: str):
     """Remove an entry from MongoDB (and its GCS file, if any) by _id."""
     col = get_collection("entries")

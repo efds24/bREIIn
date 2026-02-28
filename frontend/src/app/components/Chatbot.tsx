@@ -1,16 +1,94 @@
-import { useState } from 'react';
-import { Send, ChevronLeft, ChevronRight, FileText, Tag, X, Mic, StickyNote } from 'lucide-react';
-import { documents, topics, exampleQuestions, Message, Document } from '../data/mockData';
+import { useState, useEffect } from 'react';
+import { Send, ChevronLeft, ChevronRight, FileText, Tag, X, Mic, StickyNote, Loader2 } from 'lucide-react';
+import { fetchEntries, EntryResponse } from '../api/ingest';
+
+interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface ChatDoc {
+  id: string;
+  name: string;
+  type: 'enlace' | 'archivo' | 'audio' | 'texto';
+  mainCategory: string;
+  url?: string;
+  content?: string;
+  audioUrl?: string;
+}
+
+interface TopicItem {
+  name: string;
+  color: string;
+  count: number;
+}
+
+const TOPIC_COLORS = [
+  '#9b87f5', '#f472b6', '#fb923c', '#fbbf24',
+  '#4ade80', '#38bdf8', '#a78bfa', '#f87171',
+];
+
+const EXAMPLE_QUESTIONS = [
+  '¿Qué documentos tengo sobre tecnología?',
+  '¿Cuál es el presupuesto para este año?',
+  'Resume las ideas del nuevo producto',
+  '¿Qué temas he guardado sobre diseño?',
+];
+
+function mapType(t: string): ChatDoc['type'] {
+  switch (t) {
+    case 'youtube': case 'web': return 'enlace';
+    case 'audio': return 'audio';
+    case 'document': return 'archivo';
+    default: return 'texto';
+  }
+}
 
 export function Chatbot() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-  const [viewingDocument, setViewingDocument] = useState<Document | null>(null);
+  const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
+  const [viewingDocument, setViewingDocument] = useState<ChatDoc | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
+  const [allDocs, setAllDocs] = useState<ChatDoc[]>([]);
+  const [topics, setTopics] = useState<TopicItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    fetchEntries()
+      .then((entries) => {
+        const docs: ChatDoc[] = entries.map((e) => {
+          const ft = mapType(e.type);
+          const resolvedUrl =
+            ft === 'archivo' || ft === 'audio'
+              ? e.file_url ?? undefined
+              : e.source_url ?? undefined;
+          return {
+            id: e.id,
+            name: (e.metadata?.title as string) ?? (e.metadata?.filename as string) ?? e.content?.slice(0, 50) ?? 'Sin título',
+            type: ft,
+            mainCategory: e.main_category ?? 'General',
+            ...(ft === 'enlace' ? { url: resolvedUrl } : {}),
+            ...(ft === 'archivo' ? { url: resolvedUrl } : {}),
+            ...(ft === 'audio' ? { audioUrl: resolvedUrl } : {}),
+            ...(ft === 'texto' ? { content: e.content } : {}),
+          };
+        });
+        setAllDocs(docs);
+
+        // Build topics from mainCategory
+        const counts: Record<string, number> = {};
+        for (const d of docs) (counts[d.mainCategory] ??= 0), counts[d.mainCategory]++;
+        const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+        setTopics(sorted.map(([name, count], i) => ({ name, color: TOPIC_COLORS[i % TOPIC_COLORS.length], count })));
+      })
+      .catch((err) => console.error('Error loading chatbot data:', err))
+      .finally(() => setIsLoading(false));
+  }, []);
   const handleSendMessage = () => {
     if (!inputValue.trim()) return;
 
@@ -38,17 +116,16 @@ export function Chatbot() {
     setInputValue(question);
   };
 
-  // Filtrar documentos según el tema seleccionado
-  const filteredDocuments = selectedTopicId
-    ? documents.filter((doc) => doc.topics.includes(selectedTopicId))
-    : documents;
+  // Filter documents by selected topic (mainCategory)
+  const filteredDocuments = selectedTopic
+    ? allDocs.filter((doc) => doc.mainCategory === selectedTopic)
+    : allDocs;
 
-  const handleTopicClick = (topicId: string) => {
-    // Si ya está seleccionado, deseleccionar
-    setSelectedTopicId(selectedTopicId === topicId ? null : topicId);
+  const handleTopicClick = (topicName: string) => {
+    setSelectedTopic(selectedTopic === topicName ? null : topicName);
   };
 
-  const getColorForType = (type: Document['type']) => {
+  const getColorForType = (type: ChatDoc['type']) => {
     switch (type) {
       case 'enlace':
         return '#3b82f6'; // azul
@@ -63,7 +140,7 @@ export function Chatbot() {
     }
   };
 
-  const handleDocumentClick = (doc: Document) => {
+  const handleDocumentClick = (doc: ChatDoc) => {
     if (doc.type === 'enlace' && doc.url) {
       // Abrir enlace en nueva ventana
       window.open(doc.url, '_blank');
@@ -113,27 +190,33 @@ export function Chatbot() {
 
           {leftSidebarOpen && (
             <div className="flex-1 overflow-y-auto p-3">
-              {selectedTopicId && (
+              {selectedTopic && (
                 <div className="mb-3 pb-2 border-b border-border">
                   <button
-                    onClick={() => setSelectedTopicId(null)}
+                    onClick={() => setSelectedTopic(null)}
                     className="text-xs text-primary hover:underline"
                   >
                     ✕ Limpiar filtro
                   </button>
                 </div>
               )}
-              <div className="space-y-1.5">
-                {filteredDocuments.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="p-2 hover:bg-secondary rounded-lg cursor-pointer transition-colors text-xs"
-                    onClick={() => handleDocumentClick(doc)}
-                  >
-                    {doc.name}
-                  </div>
-                ))}
-              </div>
+              {isLoading ? (
+                <div className="flex justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {filteredDocuments.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="p-2 hover:bg-secondary rounded-lg cursor-pointer transition-colors text-xs"
+                      onClick={() => handleDocumentClick(doc)}
+                    >
+                      {doc.name}
+                    </div>
+                  ))}
+                </div>
+              )}
               {filteredDocuments.length === 0 && (
                 <p className="text-xs text-foreground/50 text-center mt-4">
                   No hay documentos
@@ -157,7 +240,7 @@ export function Chatbot() {
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-8">
-                {exampleQuestions.map((question, index) => (
+                {EXAMPLE_QUESTIONS.map((question, index) => (
                   <button
                     key={index}
                     onClick={() => handleExampleClick(question)}
@@ -247,27 +330,37 @@ export function Chatbot() {
 
           {rightSidebarOpen && (
             <div className="flex-1 overflow-y-auto p-3">
-              <div className="space-y-1.5">
-                {topics.map((topic) => {
-                  const isSelected = selectedTopicId === topic.id;
-                  return (
-                    <div
-                      key={topic.id}
-                      className={`p-2 rounded-lg cursor-pointer transition-all text-xs ${
-                        isSelected ? 'ring-2 ring-offset-1 shadow-sm' : ''
-                      }`}
-                      style={{
-                        backgroundColor: isSelected ? topic.color : `${topic.color}20`,
-                        color: isSelected ? '#ffffff' : topic.color,
-                        ringColor: topic.color,
-                      }}
-                      onClick={() => handleTopicClick(topic.id)}
-                    >
-                      {topic.name}
-                    </div>
-                  );
-                })}
-              </div>
+              {isLoading ? (
+                <div className="flex justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                </div>
+              ) : topics.length === 0 ? (
+                <p className="text-xs text-foreground/50 text-center mt-4">No hay temas</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {topics.map((topic) => {
+                    const isSelected = selectedTopic === topic.name;
+                    return (
+                      <div
+                        key={topic.name}
+                        className={`p-2 rounded-lg cursor-pointer transition-all text-xs flex items-center justify-between ${
+                          isSelected ? 'ring-2 ring-offset-1 shadow-sm' : ''
+                        }`}
+                        style={{
+                          backgroundColor: isSelected ? topic.color : `${topic.color}20`,
+                          color: isSelected ? '#ffffff' : topic.color,
+                        }}
+                        onClick={() => handleTopicClick(topic.name)}
+                      >
+                        <span>{topic.name}</span>
+                        <span className={`text-[10px] ${isSelected ? 'text-white/80' : 'opacity-60'}`}>
+                          {topic.count}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

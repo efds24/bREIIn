@@ -1,24 +1,39 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 bREIIn Contributors
+import os
 from contextlib import asynccontextmanager
 
 import nltk
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import Response
 
 load_dotenv()
 
 from app.api.api_router import router
 from app.core.db import close_db, connect_db
 
+# ── Security headers middleware ───────────────────────────────────────────
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response: Response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        return response
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Download NLTK data (used by sumy) if not already cached
-    nltk.download("punkt", quiet=True)
-    nltk.download("punkt_tab", quiet=True)
-    nltk.download("stopwords", quiet=True)
+    for pkg in ("punkt", "punkt_tab", "stopwords"):
+        try:
+            nltk.data.find(f"tokenizers/{pkg}" if pkg.startswith("punkt") else f"corpora/{pkg}")
+        except LookupError:
+            nltk.download(pkg, quiet=True)
     # Connect to MongoDB (sync PyMongo)
     connect_db()
     # Pre-load Whisper so the first audio request isn't slow
@@ -29,18 +44,36 @@ async def lifespan(app: FastAPI):
     close_db()
 
 
+_is_prod = os.getenv("ENV", "development").lower() == "production"
+
 app = FastAPI(
     title="bREIIn Ingestion API",
     description="Virtual brain input layer — audio, YouTube, documents, web, text.",
     version="0.1.0",
     lifespan=lifespan,
+    # Disable docs in production
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
 )
+
+# Security headers
+app.add_middleware(SecurityHeadersMiddleware)
+
+# CORS origins: configurable via ALLOWED_ORIGINS env var (comma-separated)
+_DEFAULT_ORIGINS = [
+    "http://localhost:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:5173",
+]
+_origins = os.getenv("ALLOWED_ORIGINS")
+_allowed_origins = [o.strip() for o in _origins.split(",") if o.strip()] if _origins else _DEFAULT_ORIGINS
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["X-API-Key", "Content-Type"],
 )
 
 app.include_router(router)

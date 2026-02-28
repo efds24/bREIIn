@@ -16,6 +16,8 @@ class IngestionEntry(BaseModel):
     type: str                          # audio | youtube | document | web | text
     content: str                       # transcript / summary / extracted text
     metadata: dict[str, Any]           # type-specific metadata
+    main_category: str = "General"     # auto-assigned topic
+    subcategories: list[str] = Field(default_factory=list)
     file_url: str | None = None        # only set for document uploads
     source_url: str | None = None      # original URL if input was a URL
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -40,6 +42,8 @@ class IngestionEntry(BaseModel):
                 "type": result["type"],
                 "content": result["content"],
                 "metadata": result["metadata"],
+                "main_category": result.get("main_category", "General"),
+                "subcategories": result.get("subcategories", []),
                 "file_url": file_url,
                 "source_url": source_url,
             }

@@ -5,10 +5,14 @@ MongoDB connection using PyMongo (synchronous driver).
 Call connect_db() on startup and close_db() on shutdown.
 DB operations must be run via asyncio.to_thread() to avoid blocking the event loop.
 """
+import logging
 import os
 
+import certifi
 from pymongo import ASCENDING, MongoClient
 from pymongo.collection import Collection
+
+logger = logging.getLogger(__name__)
 
 _client: MongoClient | None = None
 
@@ -27,9 +31,13 @@ def get_collection(name: str) -> Collection:
 def connect_db() -> None:
     global _client
     uri = os.environ["MONGO_URI"]
-    _client = MongoClient(uri)
+    _client = MongoClient(uri, tlsCAFile=certifi.where(), serverSelectionTimeoutMS=10000)
     # Ping to fail fast on bad config
-    _client.admin.command("ping")
+    try:
+        _client.admin.command("ping")
+    except Exception as exc:
+        logger.error("MongoDB ping failed: %s", exc)
+        raise
     # Ensure indexes
     col = get_collection("entries")
     col.create_index([("type", ASCENDING)])

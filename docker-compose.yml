@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 bREIIn Contributors
+#
+# docker compose up --build
+# Frontend: http://localhost:3000
+# Backend:  http://localhost:8080
+
+services:
+  backend:
+    build: ./backend
+    env_file: ./backend/.env.production
+    environment:
+      - PORT=8080
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    # Mount GCP credentials as read-only secret
+    volumes:
+      - ./backend/credentials:/secrets:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: "http://localhost:8080"
+    ports:
+      - "3000:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
