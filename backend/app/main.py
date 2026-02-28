@@ -9,12 +9,19 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
+import uvicorn
 
 load_dotenv()
 
 from app.api.api_router import router
 from app.api.chat_router import router as chat_router
 from app.core.db import close_db, connect_db
+from app.services.embeddings_service import EmbeddingService
+from app.services.graph_service import GraphService
+from app.services.llm_service import LLMService
+
+from app.core.config import EMBEDDING_MODEL, LLM_MODEL
+
 
 # ── Security headers middleware ───────────────────────────────────────────
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -77,5 +84,18 @@ app.add_middleware(
     allow_headers=["X-API-Key", "Content-Type"],
 )
 
+embedding_service = EmbeddingService(embedding_model=EMBEDDING_MODEL)
+llm_service = LLMService(model=LLM_MODEL)
+graph_service = GraphService(embedding_service, llm_service)
+
+app.state.embedding_service = embedding_service
+app.state.llm_service = llm_service
+app.state.graph_service = graph_service
+
+
 app.include_router(router)
 app.include_router(chat_router)
+
+if __name__ == "__main__":
+
+    uvicorn.run(app, host="0.0.0.0", port=8000)
