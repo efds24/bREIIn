@@ -40,24 +40,17 @@ def _upload_sync(
 ) -> str:
     """Synchronous upload — run via asyncio.to_thread."""
     bucket_name = os.environ["GCS_BUCKET"]
-    public = os.getenv("GCS_PUBLIC", "false").lower() == "true"
-    ttl = int(os.getenv("GCS_PRESIGN_TTL", 86400))
 
     client = _get_client()
     bucket = client.bucket(bucket_name)
     blob = bucket.blob(key)
     blob.upload_from_string(file_bytes, content_type=content_type)
 
-    if public:
-        return f"https://storage.googleapis.com/{bucket_name}/{key}"
-    else:
-        import datetime
-        url = blob.generate_signed_url(
-            expiration=datetime.timedelta(seconds=ttl),
-            method="GET",
-            version="v4",
-        )
-        return url
+    # Make the blob publicly readable and return a stable public URL.
+    # This avoids needing a private key to sign URLs (which Cloud Run
+    # default credentials don't have).
+    blob.make_public()
+    return blob.public_url
 
 
 async def upload_file(

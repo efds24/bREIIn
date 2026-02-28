@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Send, ChevronLeft, ChevronRight, FileText, Tag, X, Mic, StickyNote, Loader2 } from 'lucide-react';
-import { fetchEntries, EntryResponse } from '../api/ingest';
+import { Send, ChevronLeft, ChevronRight, FileText, Tag, X, Mic, StickyNote, Loader2, History, MessageSquare, Plus } from 'lucide-react';
+import { fetchEntries } from '../api/ingest';
+import {
+  listSessions,
+  createSession,
+  getSession,
+  addMessage as apiAddMessage,
+  ChatSessionSummary,
+  ChatMessage,
+} from '../api/chat';
 
 interface Message {
   id: string;
@@ -58,6 +66,55 @@ export function Chatbot() {
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  // ── Historial (persistido en MongoDB vía backend) ──────────────────────
+  const [history, setHistory] = useState<ChatSessionSummary[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [viewingMessages, setViewingMessages] = useState<ChatMessage[] | null>(null);
+  const [viewingSession, setViewingSession] = useState<ChatSessionSummary | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  // Cargar historial del backend al montar
+  useEffect(() => {
+    listSessions()
+      .then(setHistory)
+      .catch((err) => console.error('Error loading chat history:', err));
+  }, []);
+
+  // Refrescar la lista de sesiones
+  const refreshHistory = async () => {
+    try {
+      const sessions = await listSessions();
+      setHistory(sessions);
+    } catch (err) {
+      console.error('Error refreshing history:', err);
+    }
+  };
+
+  // Nueva conversación
+  const handleNewChat = () => {
+    setMessages([]);
+    setActiveSessionId(null);
+    setViewingSession(null);
+    setViewingMessages(null);
+  };
+
+  // Ver una sesión pasada (solo lectura)
+  const handleViewSession = async (session: ChatSessionSummary) => {
+    try {
+      const full = await getSession(session.id);
+      setViewingSession(session);
+      setViewingMessages(full.messages);
+    } catch (err) {
+      console.error('Error loading session:', err);
+    }
+  };
+
+  // Volver a la conversación activa
+  const handleBackToActive = () => {
+    setViewingSession(null);
+    setViewingMessages(null);
+  };
+
   useEffect(() => {
     fetchEntries()
       .then((entries) => {
@@ -89,27 +146,45 @@ export function Chatbot() {
       .catch((err) => console.error('Error loading chatbot data:', err))
       .finally(() => setIsLoading(false));
   }, []);
-  const handleSendMessage = () => {
+  const handleSendMessage = async () => {
     if (!inputValue.trim()) return;
 
-    const newMessage: Message = {
-      id: Date.now().toString(),
-      role: 'user',
-      content: inputValue,
-    };
-
-    setMessages([...messages, newMessage]);
+    const userText = inputValue;
     setInputValue('');
 
-    // Simular respuesta del asistente
-    setTimeout(() => {
-      const response: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: 'Esta es una respuesta de ejemplo. En una implementación real, aquí se mostraría el resultado de procesar tu pregunta con los documentos almacenados.',
-      };
-      setMessages((prev) => [...prev, response]);
-    }, 1000);
+    // Optimistic UI: show the user message immediately
+    const tempUserMsg: Message = { id: `tmp-${Date.now()}`, role: 'user', content: userText };
+    setMessages((prev) => [...prev, tempUserMsg]);
+
+    try {
+      // Create session on first message
+      let sessionId = activeSessionId;
+      if (!sessionId) {
+        const created = await createSession(userText.slice(0, 50));
+        sessionId = created.id;
+        setActiveSessionId(sessionId);
+      }
+
+      // Persist user message in backend
+      const savedUser = await apiAddMessage(sessionId, 'user', userText);
+      setMessages((prev) => prev.map((m) => (m.id === tempUserMsg.id ? { ...m, id: savedUser.id } : m)));
+
+      // Simulated assistant response (placeholder for real AI)
+      const assistantText =
+        'Esta es una respuesta de ejemplo. En una implementación real, aquí se mostraría el resultado de procesar tu pregunta con los documentos almacenados.';
+
+      const savedAssistant = await apiAddMessage(sessionId, 'assistant', assistantText);
+      setMessages((prev) => [...prev, { id: savedAssistant.id, role: 'assistant', content: assistantText }]);
+
+      // Refresh sidebar history
+      await refreshHistory();
+    } catch (err) {
+      console.error('Error sending message:', err);
+      setMessages((prev) => [
+        ...prev,
+        { id: `err-${Date.now()}`, role: 'assistant', content: 'Error al enviar el mensaje. Inténtalo de nuevo.' },
+      ]);
+    }
   };
 
   const handleExampleClick = (question: string) => {
@@ -229,8 +304,33 @@ export function Chatbot() {
 
       {/* Área de chat central */}
       <div className="flex-1 flex flex-col">
+        {/* Banner de solo lectura cuando se ve el historial */}
+        {viewingSession && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between">
+            <span className="text-xs text-amber-700 flex items-center gap-2">
+              <History className="w-3.5 h-3.5" />
+              Viendo conversación del{' '}
+              {new Date(viewingSession.created_at).toLocaleDateString('es-ES', {
+                day: 'numeric',
+                month: 'long',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+            <button
+              onClick={handleBackToActive}
+              className="text-xs text-primary font-medium hover:underline"
+            >
+              Volver a la conversación actual
+            </button>
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto p-6">
-          {messages.length === 0 ? (
+          {/* Mensajes a mostrar: historial o activos */}
+          {(() => {
+            const displayMessages = viewingMessages ?? messages;
+            return displayMessages.length === 0 ? (
             <div className="max-w-3xl mx-auto mt-16 text-center">
               <h2 className="text-3xl mb-4" style={{ color: '#9b87f5', fontWeight: 600 }}>
                 ¡Hola! Bienvenido a bREIIn
@@ -253,7 +353,7 @@ export function Chatbot() {
             </div>
           ) : (
             <div className="max-w-3xl mx-auto space-y-4">
-              {messages.map((message) => (
+              {displayMessages.map((message) => (
                 <div
                   key={message.id}
                   className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -270,13 +370,28 @@ export function Chatbot() {
                 </div>
               ))}
             </div>
-          )}
+          );
+          })()}
         </div>
 
-        {/* Barra de entrada */}
+        {/* Barra de entrada — solo visible en conversación activa */}
+        {!viewingSession && (
         <div className="border-t border-border bg-white p-6">
-          <div className="max-w-3xl mx-auto">
+          <div className="max-w-3xl mx-auto relative">
             <div className="flex gap-3 items-center bg-input-background rounded-2xl px-4 py-3 border border-border focus-within:border-primary transition-colors">
+              {/* Botón circular de historial */}
+              <button
+                onClick={() => setHistoryOpen(!historyOpen)}
+                className={`p-2 rounded-full transition-colors shrink-0 ${
+                  historyOpen
+                    ? 'bg-primary text-white'
+                    : 'hover:bg-secondary text-foreground/50 hover:text-primary'
+                }`}
+                title="Historial de conversaciones"
+              >
+                <History className="w-5 h-5" />
+              </button>
+
               <input
                 type="text"
                 value={inputValue}
@@ -292,8 +407,68 @@ export function Chatbot() {
                 <Send className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Popover de historial */}
+            {historyOpen && (
+              <div className="absolute bottom-full left-0 mb-2 w-72 bg-white rounded-xl border border-border shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200">
+                {/* Cabecera */}
+                <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+                  <div className="flex items-center gap-2">
+                    <History className="w-4 h-4 text-primary" />
+                    <h3 className="font-medium text-sm">Historial</h3>
+                  </div>
+                  <button
+                    onClick={() => { handleNewChat(); setHistoryOpen(false); }}
+                    className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium bg-primary/10 text-primary rounded-md hover:bg-primary/20 transition-colors"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Nueva
+                  </button>
+                </div>
+
+                {/* Lista de sesiones */}
+                <div className="max-h-64 overflow-y-auto p-2 space-y-1">
+                  {history.length === 0 ? (
+                    <p className="text-xs text-foreground/50 text-center py-6">
+                      Sin conversaciones anteriores
+                    </p>
+                  ) : (
+                    history.map((session) => {
+                      const isActive = session.id === activeSessionId && !viewingSession;
+                      return (
+                        <div
+                          key={session.id}
+                          onClick={() => { handleViewSession(session); setHistoryOpen(false); }}
+                          className={`p-2.5 rounded-lg cursor-pointer transition-all text-xs ${
+                            isActive
+                              ? 'bg-primary/15 text-primary font-medium'
+                              : 'hover:bg-secondary'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2">
+                            <MessageSquare className="w-3 h-3 mt-0.5 shrink-0 opacity-60" />
+                            <div className="min-w-0">
+                              <p className="truncate">{session.title}</p>
+                              <p className="text-[10px] opacity-50 mt-0.5">
+                                {new Date(session.created_at).toLocaleDateString('es-ES', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Sidebar derecho - Temas */}

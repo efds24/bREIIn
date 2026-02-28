@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <style>
+      :root {
+        --primary-purple: #9b51e0;
+        --bg-purple: #f3f0ff;
+        --text-dark: #333333;
+        --success-green: #28a745;
+      }
+
+      body {
+        width: 320px;
+        padding: 20px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        color: var(--text-dark);
+        margin: 0;
+      }
+
+      h3 {
+        margin-top: 0;
+        color: var(--primary-purple);
+        font-size: 1.1rem;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      h3::before { content: "⚙️"; }
+
+      label {
+        display: block;
+        font-weight: 600;
+        font-size: 0.85rem;
+        margin-bottom: 4px;
+        margin-top: 12px;
+        color: var(--text-dark);
+      }
+
+      input {
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        font-size: 0.9rem;
+        box-sizing: border-box;
+        font-family: monospace;
+      }
+
+      input:focus {
+        outline: none;
+        border-color: var(--primary-purple);
+        box-shadow: 0 0 0 2px rgba(155, 81, 224, 0.2);
+      }
+
+      button {
+        margin-top: 16px;
+        width: 100%;
+        padding: 10px;
+        background-color: var(--primary-purple);
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: background-color 0.2s;
+      }
+
+      button:hover { background-color: #8c4ad0; }
+
+      #msg {
+        margin-top: 10px;
+        font-size: 0.85rem;
+        text-align: center;
+        min-height: 1.2em;
+      }
+
+      .hint {
+        font-size: 0.75rem;
+        color: #999;
+        margin-top: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>Configuración</h3>
+
+    <label for="apiUrl">URL del Backend</label>
+    <input type="url" id="apiUrl" placeholder="https://breiin-api-xxxx.run.app">
+    <p class="hint">La URL de tu servicio Cloud Run (sin / al final)</p>
+
+    <label for="apiKey">API Key</label>
+    <input type="password" id="apiKey" placeholder="tu-api-key-secreta">
+    <p class="hint">Se envía como cabecera X-API-Key</p>
+
+    <button id="saveBtn">Guardar configuración</button>
+    <p id="msg"></p>
+
+    <script src="options.js"></script>
+  </body>
+</html>

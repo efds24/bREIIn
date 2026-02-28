@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8"> 
+    <style>
+      :root {
+        /* Paleta de colores basada en la app bREIIn */
+        --primary-purple: #9b51e0; /* Color principal de los botones de la app */
+        --bg-purple: #f3f0ff; /* Fondo muy suave de la app */
+        --text-dark: #333333;
+        --text-muted: #666666;
+        --success-green: #28a745;
+        --shadow-subtle: 0 4px 6px rgba(0, 0, 0, 0.1);
+      }
+
+      body { 
+        width: 280px; /* Un poco más ancho para mejorar la legibilidad */
+        padding: 16px; 
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; 
+        background-color: white; 
+        color: var(--text-dark);
+        margin: 0;
+        box-shadow: var(--shadow-subtle);
+        border-radius: 8px; /* Bordes redondeados como las tarjetas de la app */
+        border: 1px solid rgba(0,0,0,0.05); /* Un borde casi invisible */
+      }
+
+      h3 {
+        margin-top: 0;
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--primary-purple); /* Título en el color corporativo */
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      h3::before {
+        content: "🧠"; /* Un pequeño icono temático */
+      }
+
+      .info-container {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background-color: var(--bg-purple);
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 16px;
+      }
+
+      .link-icon {
+        font-size: 1.3rem;
+        color: var(--primary-purple);
+        opacity: 0.8;
+      }
+
+      p#status { 
+        margin: 0;
+        font-size: 0.9rem;
+        line-height: 1.4;
+        color: var(--text-dark);
+        flex: 1;
+      }
+
+      button { 
+        width: 100%; 
+        padding: 10px; 
+        cursor: pointer; 
+        background-color: var(--primary-purple); /* Morado corporativo */
+        color: white; 
+        border: none; 
+        border-radius: 6px; /* Borde redondeado suave */
+        font-weight: 600;
+        font-size: 0.95rem;
+        transition: all 0.2s ease; /* Transición suave de color y escala */
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      }
+
+      button:hover { 
+        background-color: #8c4ad0; /* Un morado ligeramente más oscuro al pasar el ratón */
+        transform: translateY(-1px); /* Pequeño efecto de elevación */
+      }
+
+      button:active {
+        transform: translateY(1px); /* Pequeño efecto de pulsado */
+      }
+
+      button:disabled {
+        background-color: #d8c4e9; /* Morado muy pálido cuando está deshabilitado */
+        cursor: not_allowed;
+        transform: none;
+      }
+
+      /* Estilo para el estado final exitoso */
+      button.success {
+        background-color: var(--success-green);
+      }
+      
+      button.success:hover {
+        background-color: #218838;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>bREIIn Saver</h3>
+    
+    <div class="info-container">
+      <span class="link-icon">🔗</span> <p id="status">¿Guardar esta página como enlace?</p>
+    </div>
+
+    <button id="saveBtn">Guardar ahora</button>
+    <script src="popup.js"></script>
+  </body>
+</html>

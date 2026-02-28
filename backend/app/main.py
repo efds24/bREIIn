@@ -13,6 +13,7 @@ from starlette.responses import Response
 load_dotenv()
 
 from app.api.api_router import router
+from app.api.chat_router import router as chat_router
 from app.core.db import close_db, connect_db
 
 # ── Security headers middleware ───────────────────────────────────────────
@@ -72,8 +73,9 @@ _allowed_origins = [o.strip() for o in _origins.split(",") if o.strip()] if _ori
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "DELETE", "PATCH"],
     allow_headers=["X-API-Key", "Content-Type"],
 )
 
 app.include_router(router)
+app.include_router(chat_router)
