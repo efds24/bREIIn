@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Send, ChevronLeft, ChevronRight, FileText, Tag, X, Mic, StickyNote, Loader2, History, MessageSquare, Plus } from 'lucide-react';
+import { Send, ChevronLeft, ChevronRight, FileText, Tag, X, Mic, StickyNote, Loader2, History, MessageSquare, Plus, Focus, XCircle } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 import { fetchEntries } from '../api/ingest';
 import {
   listSessions,
@@ -7,6 +8,7 @@ import {
   getSession,
   addMessage as apiAddMessage,
   askQuestion,
+  askQuestionAboutDocument,
   ChatSessionSummary,
   ChatMessage,
 } from '../api/chat';
@@ -46,7 +48,8 @@ const EXAMPLE_QUESTIONS = [
 ];
 
 function mapType(t: string): ChatDoc['type'] {
-  switch (t) {
+  const raw = t.replace(/^InputType\./i, '').toLowerCase();
+  switch (raw) {
     case 'youtube': case 'web': return 'enlace';
     case 'audio': return 'audio';
     case 'document': return 'archivo';
@@ -73,6 +76,9 @@ export function Chatbot() {
   const [viewingMessages, setViewingMessages] = useState<ChatMessage[] | null>(null);
   const [viewingSession, setViewingSession] = useState<ChatSessionSummary | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  // ── Documento enfocado (preguntas sobre un solo doc) ─────────────────
+  const [focusedDoc, setFocusedDoc] = useState<ChatDoc | null>(null);
 
   // Cargar historial del backend al montar
   useEffect(() => {
@@ -170,8 +176,10 @@ export function Chatbot() {
       const typingMsg: Message = { id: `typing-${Date.now()}`, role: 'assistant', content: '...' };
       setMessages((prev) => [...prev, typingMsg]);
 
-      // Call RAG-powered ask endpoint (persists both messages server-side)
-      const { user_message, assistant_message } = await askQuestion(sessionId, userText);
+      // Call RAG-powered ask endpoint (scoped to doc if focused)
+      const { user_message, assistant_message } = focusedDoc
+        ? await askQuestionAboutDocument(sessionId, focusedDoc.id, userText)
+        : await askQuestion(sessionId, userText);
 
       // Replace temp user msg with persisted one, remove typing, add real answer
       setMessages((prev) =>
@@ -289,10 +297,28 @@ export function Chatbot() {
                   {filteredDocuments.map((doc) => (
                     <div
                       key={doc.id}
-                      className="p-2 hover:bg-secondary rounded-lg cursor-pointer transition-colors text-xs"
+                      className={`group p-2 rounded-lg cursor-pointer transition-colors text-xs flex items-center justify-between gap-1 ${
+                        focusedDoc?.id === doc.id
+                          ? 'bg-primary/15 ring-1 ring-primary/40'
+                          : 'hover:bg-secondary'
+                      }`}
                       onClick={() => handleDocumentClick(doc)}
                     >
-                      {doc.name}
+                      <span className="truncate">{doc.name}</span>
+                      <button
+                        title="Preguntar sobre este documento"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFocusedDoc(focusedDoc?.id === doc.id ? null : doc);
+                        }}
+                        className={`shrink-0 p-0.5 rounded transition-colors ${
+                          focusedDoc?.id === doc.id
+                            ? 'text-primary'
+                            : 'opacity-0 group-hover:opacity-100 text-foreground/40 hover:text-primary'
+                        }`}
+                      >
+                        <Focus className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -370,7 +396,13 @@ export function Chatbot() {
                         : 'bg-white border border-border'
                     }`}
                   >
-                    <p>{message.content}</p>
+                    {message.role === 'assistant' ? (
+                      <div className="prose prose-sm max-w-none prose-headings:text-foreground prose-p:text-foreground prose-strong:text-foreground prose-li:text-foreground prose-code:bg-gray-100 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-pre:bg-gray-900 prose-pre:text-gray-100 prose-pre:rounded-xl prose-a:text-primary prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5">
+                        <ReactMarkdown>{message.content}</ReactMarkdown>
+                      </div>
+                    ) : (
+                      <p>{message.content}</p>
+                    )}
                   </div>
                 </div>
               ))}
@@ -397,12 +429,27 @@ export function Chatbot() {
                 <History className="w-5 h-5" />
               </button>
 
+              {/* Pill de documento enfocado */}
+              {focusedDoc && (
+                <div className="flex items-center gap-1.5 bg-primary/10 text-primary text-xs font-medium pl-2.5 pr-1.5 py-1 rounded-full shrink-0 max-w-[180px]">
+                  <FileText className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{focusedDoc.name}</span>
+                  <button
+                    onClick={() => setFocusedDoc(null)}
+                    className="p-0.5 rounded-full hover:bg-primary/20 transition-colors"
+                    title="Dejar de preguntar sobre este documento"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <input
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                placeholder="Escribe tu pregunta aquí..."
+                placeholder={focusedDoc ? `Pregunta sobre ${focusedDoc.name}...` : 'Escribe tu pregunta aquí...'}
                 className="flex-1 bg-transparent outline-none"
               />
               <button

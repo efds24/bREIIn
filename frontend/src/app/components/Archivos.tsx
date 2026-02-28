@@ -16,6 +16,13 @@ export interface Document {
 type FileType = 'todos' | 'enlace' | 'archivo' | 'audio' | 'texto';
 type AddDocumentTab = 'enlace' | 'texto' | 'archivo';
 
+const DOC_TYPE_LABELS: Record<string, string> = {
+  enlace: 'Enlace',
+  archivo: 'Documento',
+  audio: 'Audio',
+  texto: 'Texto',
+};
+
 export function Archivos() {
   const [selectedType, setSelectedType] = useState<FileType>('todos');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -34,7 +41,8 @@ export function Archivos() {
   const [uploadProgress, setUploadProgress] = useState({ done: 0, total: 0 });
 
   const mapTypeToFrontend = (backendType: string): Document['type'] => {
-    switch (backendType) {
+    const raw = backendType.replace(/^InputType\./i, '').toLowerCase();
+    switch (raw) {
       case 'youtube':
       case 'web':
         return 'enlace';
@@ -349,7 +357,7 @@ export function Archivos() {
                           className="inline-block text-xs px-2 py-0.5 rounded-full text-white"
                           style={{ backgroundColor: color }}
                         >
-                          {doc.type}
+                          {DOC_TYPE_LABELS[doc.type] ?? doc.type}
                         </span>
                         <span className="text-xs text-foreground/50">·</span>
                         <span className="text-xs font-medium text-foreground/70">{doc.mainCategory}</span>
