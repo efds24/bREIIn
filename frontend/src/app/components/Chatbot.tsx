@@ -6,6 +6,7 @@ import {
   createSession,
   getSession,
   addMessage as apiAddMessage,
+  askQuestion,
   ChatSessionSummary,
   ChatMessage,
 } from '../api/chat';
@@ -165,16 +166,20 @@ export function Chatbot() {
         setActiveSessionId(sessionId);
       }
 
-      // Persist user message in backend
-      const savedUser = await apiAddMessage(sessionId, 'user', userText);
-      setMessages((prev) => prev.map((m) => (m.id === tempUserMsg.id ? { ...m, id: savedUser.id } : m)));
+      // Show typing indicator
+      const typingMsg: Message = { id: `typing-${Date.now()}`, role: 'assistant', content: '...' };
+      setMessages((prev) => [...prev, typingMsg]);
 
-      // Simulated assistant response (placeholder for real AI)
-      const assistantText =
-        'Esta es una respuesta de ejemplo. En una implementación real, aquí se mostraría el resultado de procesar tu pregunta con los documentos almacenados.';
+      // Call RAG-powered ask endpoint (persists both messages server-side)
+      const { user_message, assistant_message } = await askQuestion(sessionId, userText);
 
-      const savedAssistant = await apiAddMessage(sessionId, 'assistant', assistantText);
-      setMessages((prev) => [...prev, { id: savedAssistant.id, role: 'assistant', content: assistantText }]);
+      // Replace temp user msg with persisted one, remove typing, add real answer
+      setMessages((prev) =>
+        prev
+          .filter((m) => m.id !== typingMsg.id)
+          .map((m) => (m.id === tempUserMsg.id ? { ...m, id: user_message.id } : m))
+          .concat({ id: assistant_message.id, role: 'assistant', content: assistant_message.content })
+      );
 
       // Refresh sidebar history
       await refreshHistory();

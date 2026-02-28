@@ -28,3 +28,11 @@ certifi==2026.2.25       # CA certificates for MongoDB Atlas TLS
 # Object storage (Google Cloud Storage)
 google-cloud-storage==3.9.0
 
+# ── AI / Knowledge Graph / Vector DB ──────────────────────────────────────
+google-genai==1.12.1          # Google AI embeddings
+qdrant-client==1.11.1         # Qdrant vector database
+langchain-text-splitters==0.3.8  # text chunking
+neo4j==5.28.1                 # Neo4j driver
+langchain==0.3.20             # prompt templates
+ollama==0.4.8                 # Ollama LLM client
+

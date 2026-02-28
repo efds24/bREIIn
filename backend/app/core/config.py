@@ -17,4 +17,5 @@ QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION")
 
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "multilingual-e5-large")
 LLM_MODEL = os.getenv("LLM_MODEL", "gpt-oss:120b")
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 

@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
+import logging
 import uvicorn
 
 load_dotenv()
@@ -16,11 +17,9 @@ load_dotenv()
 from app.api.api_router import router
 from app.api.chat_router import router as chat_router
 from app.core.db import close_db, connect_db
-from app.services.embeddings_service import EmbeddingService
-from app.services.graph_service import GraphService
-from app.services.llm_service import LLMService
-
 from app.core.config import EMBEDDING_MODEL, LLM_MODEL
+
+logger = logging.getLogger(__name__)
 
 
 # ── Security headers middleware ───────────────────────────────────────────
@@ -84,9 +83,31 @@ app.add_middleware(
     allow_headers=["X-API-Key", "Content-Type"],
 )
 
-embedding_service = EmbeddingService(embedding_model=EMBEDDING_MODEL)
-llm_service = LLMService(model=LLM_MODEL)
-graph_service = GraphService(embedding_service, llm_service)
+embedding_service = None
+llm_service = None
+graph_service = None
+
+try:
+    from app.services.llm_service import LLMService
+    llm_service = LLMService(model=LLM_MODEL)
+    logger.info("LLM service initialized (model=%s)", LLM_MODEL)
+except Exception as e:
+    logger.warning("LLM service unavailable: %s", e)
+
+try:
+    from app.services.embeddings_service import EmbeddingService
+    embedding_service = EmbeddingService(embedding_model=EMBEDDING_MODEL)
+    logger.info("Embedding service initialized (model=%s)", EMBEDDING_MODEL)
+except Exception as e:
+    logger.warning("Embedding service unavailable: %s", e)
+
+if llm_service and embedding_service:
+    try:
+        from app.services.graph_service import GraphService
+        graph_service = GraphService(llm_service=llm_service, embedding_service=embedding_service)
+        logger.info("Graph service initialized")
+    except Exception as e:
+        logger.warning("Graph service unavailable: %s", e)
 
 app.state.embedding_service = embedding_service
 app.state.llm_service = llm_service
