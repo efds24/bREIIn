@@ -175,7 +175,7 @@ class GraphService:
             input_variables=["title", "content"],
             template="""
             Analyze the following document and extract:
-            1. Main topic (one phrase)
+            1. Main topic (one phrase, ONLY 2-3 words, no more, be general)
             2. 3-5 key subtopics (comma-separated)
             
             Title: {title}
