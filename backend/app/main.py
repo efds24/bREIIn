@@ -76,9 +76,13 @@ _DEFAULT_ORIGINS = [
 _origins = os.getenv("ALLOWED_ORIGINS")
 _allowed_origins = [o.strip() for o in _origins.split(",") if o.strip()] if _origins else _DEFAULT_ORIGINS
 
+# Allow Chrome extensions (origin = chrome-extension://*)
+_allow_origin_regex = r"^chrome-extension://.*$"
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    allow_origin_regex=_allow_origin_regex,
     allow_methods=["GET", "POST", "DELETE", "PATCH"],
     allow_headers=["X-API-Key", "Content-Type"],
 )

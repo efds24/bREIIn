@@ -1,6 +1,6 @@
 from app.core.config import NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD
 import neo4j
-from py2neo import Graph as Neo4jGraph
+from langchain_community.graphs import Neo4jGraph
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 import json
@@ -212,9 +212,8 @@ class GraphService:
             all_subtopics.update(subtopics)
 
         # Elegir el main topic más frecuente entre los chunks
-        
         main_topic_final = Counter(main_topic_candidates).most_common(1)[0][0] if main_topic_candidates else ""
-        subtopics_final = list(all_subtopics)
+        subtopics_final = Counter(all_subtopics).most_common(5) 
         
         # Store topics in document
         update_query = """

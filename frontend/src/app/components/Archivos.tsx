@@ -22,7 +22,7 @@ export function Archivos() {
   const [activeTab, setActiveTab] = useState<AddDocumentTab>('enlace');
   const [urlInput, setUrlInput] = useState('');
   const [textInput, setTextInput] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [viewingDocument, setViewingDocument] = useState<Document | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -31,6 +31,7 @@ export function Archivos() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState({ done: 0, total: 0 });
 
   const mapTypeToFrontend = (backendType: string): Document['type'] => {
     switch (backendType) {
@@ -141,11 +142,61 @@ export function Archivos() {
         if (!textInput.trim()) { setSubmitError('Escribe algo de texto'); setIsSubmitting(false); return; }                                                                                                                                 
         response = await ingest({ text: textInput.trim() });
       } else {
-        if (!selectedFile) { setSubmitError('Selecciona un archivo'); setIsSubmitting(false); return; }
-        response = await ingest({ file: selectedFile });
+        if (selectedFiles.length === 0) { setSubmitError('Selecciona al menos un archivo'); setIsSubmitting(false); return; }
+
+        // Upload multiple files sequentially
+        setUploadProgress({ done: 0, total: selectedFiles.length });
+        const newDocs: Document[] = [];
+        const errors: string[] = [];
+
+        for (const file of selectedFiles) {
+          try {
+            const resp = await ingest({ file });
+            const ft = mapTypeToFrontend(resp.type);
+            const rUrl = ft === 'archivo' || ft === 'audio'
+              ? (resp.metadata?.file_url as string) ?? undefined
+              : undefined;
+            newDocs.push({
+              id: resp.entry_id,
+              name: (resp.metadata?.title as string) ?? (resp.metadata?.filename as string) ?? file.name,
+              type: ft,
+              mainCategory: resp.main_category ?? 'General',
+              subcategories: resp.subcategories ?? [],
+              ...(ft === 'enlace' ? { url: rUrl } : {}),
+              ...(ft === 'archivo' ? { url: rUrl } : {}),
+              ...(ft === 'audio' ? { audioUrl: rUrl } : {}),
+              ...(ft === 'texto' ? { content: resp.content } : {}),
+            });
+          } catch (err: unknown) {
+            errors.push(`${file.name}: ${err instanceof Error ? err.message : 'Error'}`);
+          }
+          setUploadProgress((p) => ({ ...p, done: p.done + 1 }));
+        }
+
+        if (newDocs.length > 0) setDocuments((prev) => [...newDocs, ...prev]);
+        if (errors.length > 0 && newDocs.length === 0) {
+          setSubmitError(errors.join('\n'));
+          setIsSubmitting(false);
+          return;
+        }
+        if (errors.length > 0) {
+          setSubmitError(`${newDocs.length} subidos, ${errors.length} fallidos:\n${errors.join('\n')}`);
+        }
+
+        setSubmitSuccess(true);
+        setTimeout(() => {
+          setShowAddModal(false);
+          setUrlInput('');
+          setTextInput('');
+          setSelectedFiles([]);
+          setActiveTab('enlace');
+          setSubmitSuccess(false);
+          setUploadProgress({ done: 0, total: 0 });
+        }, 1200);
+        return;
       }
 
-      // Build a Document from the backend response and prepend it
+      // Single item (enlace / texto) — build doc from response
       const frontType = mapTypeToFrontend(response.type);
       const resolvedUrl =
         frontType === 'archivo' || frontType === 'audio'
@@ -156,7 +207,7 @@ export function Archivos() {
         name:
           (response.metadata?.title as string) ??
           (response.metadata?.filename as string) ??
-          (activeTab === 'enlace' ? urlInput : activeTab === 'archivo' ? selectedFile?.name ?? 'Archivo' : textInput.slice(0, 60)),
+          (activeTab === 'enlace' ? urlInput : textInput.slice(0, 60)),
         type: frontType,
         mainCategory: response.main_category ?? 'General',
         subcategories: response.subcategories ?? [],
@@ -168,12 +219,11 @@ export function Archivos() {
       setDocuments((prev) => [newDoc, ...prev]);
 
       setSubmitSuccess(true);
-      // Close modal after a brief success indicator
       setTimeout(() => {
         setShowAddModal(false);
         setUrlInput('');
         setTextInput('');
-        setSelectedFile(null);
+        setSelectedFiles([]);
         setActiveTab('enlace');
         setSubmitSuccess(false);
       }, 1200);
@@ -185,8 +235,8 @@ export function Archivos() {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0]);
+    if (e.target.files && e.target.files.length > 0) {
+      setSelectedFiles(Array.from(e.target.files));
     }
   };
 
@@ -442,6 +492,7 @@ export function Archivos() {
                   <div className="border-2 border-dashed border-border rounded-xl p-8 text-center hover:border-primary transition-colors">
                     <input
                       type="file"
+                      multiple
                       onChange={handleFileChange}
                       className="hidden"
                       id="file-upload"
@@ -452,18 +503,24 @@ export function Archivos() {
                       className="cursor-pointer flex flex-col items-center gap-3"
                     >
                       <Upload className="w-12 h-12 text-primary" />
-                      {selectedFile ? (
-                        <div>
-                          <p className="font-medium text-primary">{selectedFile.name}</p>
-                          <p className="text-sm text-foreground/60 mt-1">
-                            {(selectedFile.size / 1024).toFixed(2)} KB
+                      {selectedFiles.length > 0 ? (
+                        <div className="text-center">
+                          <p className="font-medium text-primary">
+                            {selectedFiles.length} archivo{selectedFiles.length !== 1 ? 's' : ''} seleccionado{selectedFiles.length !== 1 ? 's' : ''}
                           </p>
+                          <div className="mt-2 space-y-1 max-h-32 overflow-y-auto">
+                            {selectedFiles.map((f, i) => (
+                              <p key={i} className="text-xs text-foreground/60 truncate">
+                                {f.name} ({(f.size / 1024).toFixed(0)} KB)
+                              </p>
+                            ))}
+                          </div>
                         </div>
                       ) : (
                         <div>
-                          <p className="font-medium">Haz clic para seleccionar un archivo</p>
+                          <p className="font-medium">Haz clic para seleccionar archivos</p>
                           <p className="text-sm text-foreground/60 mt-1">
-                            o arrastra y suelta aquí
+                            Puedes seleccionar varios a la vez
                           </p>
                         </div>
                       )}
@@ -501,7 +558,13 @@ export function Archivos() {
                   className="px-6 py-3 bg-primary text-white rounded-xl hover:shadow-xl hover:scale-105 hover:bg-[#8b77e5] transition-all duration-200 disabled:opacity-60 disabled:hover:scale-100 flex items-center gap-2"
                 >
                   {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {submitSuccess ? 'Guardado ✓' : isSubmitting ? 'Procesando…' : 'Guardar Información'}
+                  {submitSuccess
+                    ? 'Guardado ✓'
+                    : isSubmitting && uploadProgress.total > 0
+                      ? `Subiendo ${uploadProgress.done}/${uploadProgress.total}…`
+                      : isSubmitting
+                        ? 'Procesando…'
+                        : 'Guardar Información'}
                 </button>
               </div>
             </div>

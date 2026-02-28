@@ -141,7 +141,7 @@ async def _persist(
     doc_type = str(result.get("type", "text"))
     graph_service = getattr(request.app.state, "graph_service", None)
     llm_service = getattr(request.app.state, "llm_service", None)
-    
+    entry_id = ""
     # ponemos titulo a nuestro contenido con un llm
     if llm_service:
         try:
@@ -151,7 +151,7 @@ async def _persist(
         except Exception:
             title = ""
     if graph_service:
-        entry_id = uuid.uuid4().hex
+        entry_id = str(uuid.uuid4())
         doc_id = graph_service.add_document(doc_id=entry_id, content=content, doc_type=doc_type, title=title, metadata=metadata)
         doc = graph_service.get_document_by_id(doc_id)
         if doc:
@@ -168,78 +168,6 @@ async def _persist(
             
     return entry_id
             
-        
-
-async def _persist_v1(
-    result: dict,
-    request: Request,
-    file_url: str | None = None,
-    source_url: str | None = None,
-) -> str:
-    """Classify via embeddings/graph → LLM fallback, save to MongoDB, index in graph+Qdrant."""
-    content = result.get("content", "")
-    metadata = result.get("metadata")
-    graph_service = getattr(request.app.state, "graph_service", None)
-    llm_service = getattr(request.app.state, "llm_service", None)
-
-    cats = None
-
-    # 1. Try embedding-based classification (nearest-neighbour vote)
-    if graph_service:
-        try:
-            cats = await asyncio.to_thread(_classify__and_add_to_embeddings_database, graph_service, content)
-            if cats:
-                logger.info("Classified via embeddings: %s", cats["main_category"])
-        except Exception:
-            logger.warning("Embedding classification failed")
-
-    # 2. Fallback to LLM classification (no close neighbours or no embeddings)
-    if not cats and llm_service:
-        try:
-            cats = await asyncio.to_thread(_classify_with_llm, llm_service, content, metadata)
-            logger.info("Classified via LLM: %s", cats["main_category"])
-        except Exception:
-            logger.warning("LLM classification also failed, defaulting to General")
-
-    if not cats:
-        cats = {"main_category": "General", "subcategories": []}
-
-    result["main_category"] = cats["main_category"]
-    result["subcategories"] = cats["subcategories"]
-
-    entry_id = uuid.uuid4().hex
-    entry = IngestionEntry.from_result(
-        entry_id=entry_id,
-        result=result,
-        file_url=file_url,
-        source_url=source_url,
-    )
-    col = get_collection("entries")
-    await asyncio.to_thread(col.insert_one, entry.to_mongo())
-
-    # ── Index in graph + Qdrant (best-effort, non-blocking) ────────────
-    graph_service = getattr(request.app.state, "graph_service", None)
-    if graph_service:
-        try:
-            content = result.get("content", "")
-            doc_type = str(result.get("type", "text"))
-            title = (result.get("metadata") or {}).get("title") or \
-                    (result.get("metadata") or {}).get("filename") or \
-                    content[:80]
-            metadata = result.get("metadata") or {}
-            await asyncio.to_thread(
-                graph_service.add_document,
-                doc_id=entry_id,
-                content=content,
-                doc_type=doc_type,
-                title=title,
-                metadata=metadata,
-            )
-            logger.info("Indexed entry %s in graph + Qdrant", entry_id)
-        except Exception:
-            logger.exception("Graph/embedding indexing failed for %s (non-fatal)", entry_id)
-
-    return entry_id
 
 
 @router.post("/ingest", summary="Ingest any type of content", dependencies=[Depends(require_api_key)])
