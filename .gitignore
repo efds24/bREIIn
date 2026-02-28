@@ -1,0 +1,79 @@
+# ── Python ─────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+parts/
+sdist/
+develop-eggs/
+.installed.cfg
+lib/
+lib64/
+*.whl
+pip-log.txt
+
+# ── Virtual environments ──────────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Environment / secrets ────────────────────────────────────────────────
+.env
+*.local
+backend/.env
+backend/*.local
+
+# ── GCP credentials ──────────────────────────────────────────────────────
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+
+# ── Node / Frontend ──────────────────────────────────────────────────────
+node_modules/
+.next/
+out/
+.turbo/
+.nuxt/
+.output/
+.cache/
+
+# ── IDEs ──────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*.iml
+*.sublime-project
+*.sublime-workspace
+
+# ── OS ────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Temp / uploads ────────────────────────────────────────────────────────
+*.tmp
+uploads/
+tmp/
+
+# ── Logs ──────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Testing / coverage ───────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+
+# ── Whisper model cache ──────────────────────────────────────────────────
+*.bin
+*.pt
