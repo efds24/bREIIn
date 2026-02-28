@@ -35,4 +35,5 @@ langchain-text-splitters==0.3.8  # text chunking
 neo4j==5.28.1                 # Neo4j driver
 langchain==0.3.20             # prompt templates
 ollama==0.4.8                 # Ollama LLM client
+langchain-community   # for Ollama integration
 
