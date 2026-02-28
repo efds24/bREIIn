@@ -1,6 +1,16 @@
-import { useState } from 'react';
-import { Link2, FileText, Mic, StickyNote, Plus, X, Upload, ExternalLink, Play, Pause } from 'lucide-react';
-import { documents, Document } from '../data/mockData';
+import { useState, useEffect } from 'react';
+import { Link2, FileText, Mic, StickyNote, Plus, X, Upload, ExternalLink, Play, Pause, Loader2, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
+import { ingest, fetchEntries, deleteEntry, IngestResponse, EntryResponse } from '../api/ingest';
+
+export interface Document {
+  id: string;
+  name: string;
+  type: 'enlace' | 'archivo' | 'audio' | 'texto';
+  topics: string[];
+  url?: string;
+  content?: string;
+  audioUrl?: string;
+}
 
 type FileType = 'todos' | 'enlace' | 'archivo' | 'audio' | 'texto';
 type AddDocumentTab = 'enlace' | 'texto' | 'archivo';
@@ -14,6 +24,62 @@ export function Archivos() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [viewingDocument, setViewingDocument] = useState<Document | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = useState(false);
+
+  const mapTypeToFrontend = (backendType: string): Document['type'] => {
+    switch (backendType) {
+      case 'youtube':
+      case 'web':
+        return 'enlace';
+      case 'audio':
+        return 'audio';
+      case 'document':
+        return 'archivo';
+      case 'text':
+        return 'texto';
+      default:
+        return 'texto';
+    }
+  };
+
+  const entryToDocument = (entry: EntryResponse): Document => {
+    const frontType = mapTypeToFrontend(entry.type);
+    const name =
+      (entry.metadata?.title as string) ??
+      (entry.metadata?.filename as string) ??
+      entry.content?.slice(0, 60) ??
+      'Sin título';
+
+    // audio / archivo → file_url, enlace (web/youtube) → source_url
+    const resolvedUrl =
+      frontType === 'archivo' || frontType === 'audio'
+        ? entry.file_url ?? undefined
+        : entry.source_url ?? undefined;
+
+    return {
+      id: entry.id,
+      name,
+      type: frontType,
+      topics: [],
+      ...(frontType === 'enlace' ? { url: resolvedUrl } : {}),
+      ...(frontType === 'archivo' ? { url: resolvedUrl } : {}),
+      ...(frontType === 'audio' ? { audioUrl: resolvedUrl } : {}),
+      ...(frontType === 'texto' ? { content: entry.content } : {}),
+    };
+  };
+
+  useEffect(() => {
+    setIsLoading(true);
+    fetchEntries()
+      .then((entries) => setDocuments(entries.map(entryToDocument)))
+      .catch((err) => console.error('Error loading entries:', err))
+      .finally(() => setIsLoading(false));
+  }, []);
 
   const fileTypes = [
     { id: 'todos' as FileType, label: 'Todos', icon: FileText },
@@ -58,20 +124,80 @@ export function Archivos() {
       ? documents
       : documents.filter((doc) => doc.type === selectedType);
 
-  const handleSubmit = () => {
-    // Aquí se manejará el envío al backend
-    console.log('Documento añadido:', { activeTab, urlInput, textInput, selectedFile });
-    // Resetear y cerrar modal
-    setShowAddModal(false);
-    setUrlInput('');
-    setTextInput('');
-    setSelectedFile(null);
-    setActiveTab('enlace');
+  const handleSubmit = async () => {
+    setSubmitError(null);
+    setSubmitSuccess(false);
+    setIsSubmitting(true);
+
+    try {
+      let response: IngestResponse;
+
+      if (activeTab === 'enlace') {
+        if (!urlInput.trim()) { setSubmitError('Introduce una URL'); setIsSubmitting(false); return; }
+        response = await ingest({ url: urlInput.trim() });
+      } else if (activeTab === 'texto') {
+        if (!textInput.trim()) { setSubmitError('Escribe algo de texto'); setIsSubmitting(false); return; }                                                                                                                                 
+        response = await ingest({ text: textInput.trim() });
+      } else {
+        if (!selectedFile) { setSubmitError('Selecciona un archivo'); setIsSubmitting(false); return; }
+        response = await ingest({ file: selectedFile });
+      }
+
+      // Build a Document from the backend response and prepend it
+      const frontType = mapTypeToFrontend(response.type);
+      const resolvedUrl =
+        frontType === 'archivo' || frontType === 'audio'
+          ? (response.metadata?.file_url as string) ?? undefined
+          : activeTab === 'enlace' ? urlInput : undefined;
+      const newDoc: Document = {
+        id: response.entry_id,
+        name:
+          (response.metadata?.title as string) ??
+          (response.metadata?.filename as string) ??
+          (activeTab === 'enlace' ? urlInput : activeTab === 'archivo' ? selectedFile?.name ?? 'Archivo' : textInput.slice(0, 60)),
+        type: frontType,
+        topics: [],
+        ...(frontType === 'enlace' ? { url: resolvedUrl } : {}),
+        ...(frontType === 'archivo' ? { url: resolvedUrl } : {}),
+        ...(frontType === 'audio' ? { audioUrl: resolvedUrl } : {}),
+        ...(frontType === 'texto' ? { content: response.content } : {}),
+      };
+      setDocuments((prev) => [newDoc, ...prev]);
+
+      setSubmitSuccess(true);
+      // Close modal after a brief success indicator
+      setTimeout(() => {
+        setShowAddModal(false);
+        setUrlInput('');
+        setTextInput('');
+        setSelectedFile(null);
+        setActiveTab('enlace');
+        setSubmitSuccess(false);
+      }, 1200);
+    } catch (err: unknown) {
+      setSubmitError(err instanceof Error ? err.message : 'Error al procesar');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setSelectedFile(e.target.files[0]);
+    }
+  };
+
+  const handleDelete = async (e: React.MouseEvent, docId: string) => {
+    e.stopPropagation();
+    if (!confirm('¿Estás seguro de que quieres eliminar este documento?')) return;
+    setDeletingId(docId);
+    try {
+      await deleteEntry(docId);
+      setDocuments((prev) => prev.filter((d) => d.id !== docId));
+    } catch (err) {
+      console.error('Error deleting:', err);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -135,7 +261,12 @@ export function Archivos() {
 
         {/* Lista de archivos */}
         <div className="bg-white rounded-2xl border border-border shadow-sm overflow-hidden">
-          {filteredDocuments.length > 0 ? (
+          {isLoading ? (
+            <div className="p-12 flex flex-col items-center gap-3 text-foreground/60">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <p>Cargando documentos…</p>
+            </div>
+          ) : filteredDocuments.length > 0 ? (
             <div className="divide-y divide-border">
               {filteredDocuments.map((doc) => {
                 const Icon = getIconForType(doc.type);
@@ -161,10 +292,24 @@ export function Archivos() {
                       <p className="text-sm text-foreground/60 capitalize">{doc.type}</p>
                     </div>
 
-                    {/* Badge de número de temas */}
-                    <div className="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm">
-                      {doc.topics.length} {doc.topics.length === 1 ? 'tema' : 'temas'}
+                    {/* Badge de tipo */}
+                    <div className="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm capitalize">
+                      {doc.type}
                     </div>
+
+                    {/* Botón eliminar */}
+                    <button
+                      onClick={(e) => handleDelete(e, doc.id)}
+                      disabled={deletingId === doc.id}
+                      className="p-2 rounded-lg text-foreground/40 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-50"
+                      title="Eliminar"
+                    >
+                      {deletingId === doc.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
                 );
               })}
@@ -301,19 +446,36 @@ export function Archivos() {
             </div>
 
             {/* Footer con botones */}
-            <div className="flex justify-end gap-3 p-6 border-t border-border">
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="px-6 py-3 bg-secondary text-secondary-foreground rounded-xl hover:bg-accent transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleSubmit}
-                className="px-6 py-3 bg-primary text-white rounded-xl hover:shadow-xl hover:scale-105 hover:bg-[#8b77e5] transition-all duration-200"
-              >
-                Guardar Información
-              </button>
+            <div className="flex flex-col gap-3 p-6 border-t border-border">
+              {submitError && (
+                <div className="flex items-center gap-2 text-red-600 bg-red-50 px-4 py-2 rounded-lg text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+              {submitSuccess && (
+                <div className="flex items-center gap-2 text-green-600 bg-green-50 px-4 py-2 rounded-lg text-sm">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>¡Información guardada correctamente!</span>
+                </div>
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => { setShowAddModal(false); setSubmitError(null); setSubmitSuccess(false); }}
+                  disabled={isSubmitting}
+                  className="px-6 py-3 bg-secondary text-secondary-foreground rounded-xl hover:bg-accent transition-colors disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleSubmit}
+                  disabled={isSubmitting || submitSuccess}
+                  className="px-6 py-3 bg-primary text-white rounded-xl hover:shadow-xl hover:scale-105 hover:bg-[#8b77e5] transition-all duration-200 disabled:opacity-60 disabled:hover:scale-100 flex items-center gap-2"
+                >
+                  {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitSuccess ? 'Guardado ✓' : isSubmitting ? 'Procesando…' : 'Guardar Información'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

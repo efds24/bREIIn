@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.core.db import get_collection
-from app.core.storage import upload_file
+from app.core.storage import upload_file, delete_file
 from app.models.entry import IngestionEntry
 from app.processors.audio import process_audio
 from app.processors.detector import InputType, detect_input_type
@@ -179,6 +179,42 @@ async def ingest(
         raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Processing error: {exc}")
+
+
+@router.get("/entries", summary="List all ingested entries")
+async def list_entries():
+    """Return every entry stored in MongoDB, newest first."""
+    col = get_collection("entries")
+    docs = await asyncio.to_thread(
+        lambda: list(col.find().sort("created_at", -1))
+    )
+    # Convert ObjectId / datetime for JSON serialisation
+    for d in docs:
+        d["id"] = d.pop("_id")
+        if "created_at" in d:
+            d["created_at"] = d["created_at"].isoformat()
+    return docs
+
+
+@router.delete("/entries/{entry_id}", summary="Delete an entry")
+async def delete_entry(entry_id: str):
+    """Remove an entry from MongoDB (and its GCS file, if any) by _id."""
+    col = get_collection("entries")
+    # Fetch entry first to get file_url before deleting
+    entry = await asyncio.to_thread(col.find_one, {"_id": entry_id})
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entry not found")
+
+    # Delete file from GCS if it exists
+    file_url = entry.get("file_url")
+    if file_url:
+        try:
+            await delete_file(file_url)
+        except Exception:
+            pass  # Best-effort: don't block deletion if GCS fails
+
+    await asyncio.to_thread(col.delete_one, {"_id": entry_id})
+    return {"deleted": entry_id}
 
 
 @router.get("/health", summary="Health check")

@@ -73,3 +73,32 @@ async def upload_file(
     ext = ("." + filename.rsplit(".", 1)[-1]) if "." in filename else ""
     key = f"{folder}/{uuid.uuid4().hex}{ext}"
     return await asyncio.to_thread(_upload_sync, file_bytes, key, content_type)
+
+
+def _delete_sync(key: str) -> None:
+    """Synchronous delete — run via asyncio.to_thread."""
+    bucket_name = os.environ["GCS_BUCKET"]
+    client = _get_client()
+    bucket = client.bucket(bucket_name)
+    blob = bucket.blob(key)
+    blob.delete()
+
+
+async def delete_file(file_url: str) -> None:
+    """
+    Delete a file from GCS given its URL.
+    Extracts the blob key from the URL and deletes it.
+    """
+    bucket_name = os.environ.get("GCS_BUCKET", "")
+    if not bucket_name:
+        return
+    # Public URL format: https://storage.googleapis.com/BUCKET/KEY
+    prefix = f"https://storage.googleapis.com/{bucket_name}/"
+    if file_url.startswith(prefix):
+        key = file_url[len(prefix):]
+    elif f"/{bucket_name}/" in file_url:
+        # Signed URL — extract key after /BUCKET/
+        key = file_url.split(f"/{bucket_name}/", 1)[1].split("?")[0]
+    else:
+        return
+    await asyncio.to_thread(_delete_sync, key)
