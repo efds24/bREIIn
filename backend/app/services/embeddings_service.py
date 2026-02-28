@@ -3,6 +3,7 @@ from qdrant_client import QdrantClient
 from app.core.config import QDRANT_API_KEY, QDRANT_HOST, QDRANT_COLLECTION, GOOGLE_API_KEY
 import uuid
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from qdrant_client.models import Filter, FieldCondition, MatchValue
 
 class EmbeddingService:
     def __init__(self, embedding_model):
@@ -94,7 +95,6 @@ class EmbeddingService:
 
     def delete_doc_vectors(self, doc_id: str):
         """Remove all vectors for a document from Qdrant."""
-        from qdrant_client.models import Filter, FieldCondition, MatchValue
         self.qdrant_client.delete(
             collection_name=self.collection_name,
             points_selector=Filter(

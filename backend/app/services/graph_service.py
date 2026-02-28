@@ -394,3 +394,79 @@ class GraphService:
         
         result = self.graph.query(query, {"doc_id": doc_id})
         return result[0] if result else None
+    
+    
+    def query(
+        self,
+        question: str,
+        k: int = 5,
+        use_graph_context: bool = True
+    ) -> str:
+        """
+        Query the RAG system using Qdrant embeddings + Neo4j graph.
+        """
+        # Generar embedding de la pregunta
+        question_embedding = self.embedding_service.embed_query(question)
+        
+        # Consultar Qdrant: top chunks
+        top_chunks = self.embedding_service.query_similar_chunks(
+            embedding=question_embedding,
+            doc_id=None,
+            top_k=20  
+        )
+        
+        # Agregar scores por doc_id
+        doc_scores = {}
+        for chunk in top_chunks:
+            doc_id = chunk['payload']['doc_id']
+            score = chunk['score']
+            doc_scores[doc_id] = max(score, doc_scores.get(doc_id, 0))  
+        
+        # Top k documentos
+        top_doc_ids = sorted(doc_scores.items(), key=lambda x: x[1], reverse=True)[:k]
+        top_doc_ids = [doc_id for doc_id, score in top_doc_ids]
+        
+        # content and relationships Neo4j
+        documents = []
+        for doc_id in top_doc_ids:
+            doc = self.get_document_by_id(doc_id)
+            if doc:
+                documents.append(doc)
+        
+        # build context
+        context_parts = []
+        for i, doc in enumerate(documents):
+            context_part = f"\n--- Document {i+1}: {doc['title']} (Type: {doc['doc_type']}) ---\n"
+            context_part += doc['content']
+            
+            if use_graph_context and 'related_documents' in doc and doc['related_documents']:
+                context_part += "\n\nRelated Documents:\n"
+                for rel in doc['related_documents'][:3]:  # Limitar a 3 relaciones por doc
+                    context_part += f"- [{rel['type']}] {rel['title']}: {rel['relationship_properties'].get('score','')}...\n"
+            
+            context_parts.append(context_part)
+        
+        context = "\n".join(context_parts)
+        
+        # prompt
+        qa_prompt = PromptTemplate(
+            input_variables=["context", "question"],
+            template="""
+            You are a helpful assistant that answers questions based on the provided context from a knowledge graph.
+            Use the document content and relationship information to provide comprehensive answers.
+
+            Context from knowledge graph:
+            {context}
+
+            Question: {question}
+
+            Answer (IMPORTANT: you have to answer in the same language as the question, be concise but comprehensive, cite document titles when relevant):
+            """
+        )
+        
+        prompt = qa_prompt.format(context=context, question=question)
+        
+        # llamar a LLM
+        response = self.llm_service.generate_response(prompt)
+        
+        return response['message']['content']

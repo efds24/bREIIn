@@ -492,11 +492,10 @@ async def graph_stats(request: Request):
 async def semantic_search(
     request: Request,
     q: str = Query(..., min_length=1, description="Search query"),
-    top_k: int = Query(10, ge=1, le=50),
 ):
     """Search documents by semantic similarity using Qdrant."""
-    embedding_service = getattr(request.app.state, "embedding_service", None)
-    if not embedding_service:
-        raise HTTPException(503, "Embedding service not available")
-    results = await asyncio.to_thread(embedding_service.search_similar, q, top_k)
+    graph_service = getattr(request.app.state, "graph_service", None)
+    if not graph_service:
+        raise HTTPException(503, "Graph service not available")
+    results = await asyncio.to_thread(graph_service.query, q)
     return {"query": q, "results": results}
