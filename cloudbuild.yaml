@@ -1,0 +1,68 @@
+substitutions:
+  _REGION: europe-southwest1
+  _PROJECT_ID: breiin
+  _PROJECT_NUMBER: 719766683124
+  _BACKEND_SERVICE: breiin-api
+  _FRONTEND_SERVICE: breiin-web
+
+steps:
+
+# ─────────────────────────────
+# 1️⃣ Build Backend
+# ─────────────────────────────
+- name: 'gcr.io/cloud-builders/docker'
+  dir: 'backend'
+  args:
+    - 'build'
+    - '-t'
+    - 'gcr.io/${_PROJECT_ID}/breiin-api'
+    - '.'
+
+- name: 'gcr.io/cloud-builders/docker'
+  args:
+    - 'push'
+    - 'gcr.io/${_PROJECT_ID}/breiin-api'
+
+# ─────────────────────────────
+# 2️⃣ Deploy Backend
+# ─────────────────────────────
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  entrypoint: gcloud
+  args:
+    - run
+    - deploy
+    - ${_BACKEND_SERVICE}
+    - --image=gcr.io/${_PROJECT_ID}/breiin-api
+    - --region=${_REGION}
+    - --allow-unauthenticated
+
+# ─────────────────────────────
+# 3️⃣ Build Frontend
+# ─────────────────────────────
+- name: 'gcr.io/cloud-builders/docker'
+  dir: 'frontend'
+  args:
+    - 'build'
+    - '--build-arg'
+    - 'VITE_API_URL=https://${_BACKEND_SERVICE}-${_PROJECT_NUMBER}.${_REGION}.run.app'
+    - '-t'
+    - 'gcr.io/${_PROJECT_ID}/breiin-web'
+    - '.'
+
+- name: 'gcr.io/cloud-builders/docker'
+  args:
+    - 'push'
+    - 'gcr.io/${_PROJECT_ID}/breiin-web'
+
+# ─────────────────────────────
+# 4️⃣ Deploy Frontend
+# ─────────────────────────────
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  entrypoint: gcloud
+  args:
+    - run
+    - deploy
+    - ${_FRONTEND_SERVICE}
+    - --image=gcr.io/${_PROJECT_ID}/breiin-web
+    - --region=${_REGION}
+    - --allow-unauthenticated
