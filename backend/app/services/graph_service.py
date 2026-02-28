@@ -213,7 +213,7 @@ class GraphService:
 
         # Elegir el main topic más frecuente entre los chunks
         main_topic_final = Counter(main_topic_candidates).most_common(1)[0][0] if main_topic_candidates else ""
-        subtopics_final = Counter(all_subtopics).most_common(5) 
+        subtopics_final = [s for s, _ in Counter(all_subtopics).most_common(5)]
         
         # Store topics in document
         update_query = """
@@ -344,7 +344,8 @@ class GraphService:
             id: d.id,
             title: d.title,
             type: d.doc_type,
-            topic: d.main_topic
+            topic: d.main_topic,
+            subtopics: d.subtopics
         }) as nodes,
         collect({
             source: d.id,
@@ -354,7 +355,30 @@ class GraphService:
         """
         
         result = self.graph.query(query, {"limit": limit})
-        return result[0] if result else {"nodes": [], "relationships": []}
+        if not result:
+            return {"nodes": [], "relationships": []}
+        
+        data = result[0]
+        # Filter out relationships with null targets (from OPTIONAL MATCH)
+        clean_rels = [
+            r for r in (data.get("relationships") or [])
+            if r.get("source") and r.get("target") and r.get("type")
+        ]
+        # Ensure subtopics is always a list
+        clean_nodes = []
+        for n in (data.get("nodes") or []):
+            if not n.get("id"):
+                continue
+            node = dict(n)
+            st = node.get("subtopics")
+            if not isinstance(st, list):
+                node["subtopics"] = []
+            node.setdefault("title", "Sin título")
+            node.setdefault("type", "unknown")
+            node.setdefault("topic", "General")
+            clean_nodes.append(node)
+        
+        return {"nodes": clean_nodes, "relationships": clean_rels}
 
     def get_document_stats(self) -> Dict[str, Any]:
         """Get statistics about the document graph"""
