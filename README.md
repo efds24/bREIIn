@@ -32,40 +32,76 @@
 
 ## 🏗️ Architecture
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                        Frontend (React)                          │
-│  ┌──────────┐  ┌───────────┐  ┌──────────┐  ┌───────────────┐  │
-│  │ Chatbot  │  │ Dashboard │  │  Files   │  │  GraphView 3D │  │
-│  └────┬─────┘  └─────┬─────┘  └────┬─────┘  └───────┬───────┘  │
-│       └───────────────┴─────────────┴────────────────┘           │
-└────────────────────────────────┬─────────────────────────────────┘
-                                 │  REST API
-┌────────────────────────────────┴─────────────────────────────────┐
-│                       Backend (FastAPI)                           │
-│  ┌────────────┐  ┌──────────────┐  ┌───────────────────────┐    │
-│  │ Processors │  │   Services   │  │      API Routes       │    │
-│  │ ─ audio    │  │ ─ embeddings │  │ ─ /ingest             │    │
-│  │ ─ document │  │ ─ graph      │  │ ─ /entries            │    │
-│  │ ─ web      │  │ ─ llm        │  │ ─ /chat/sessions/ask  │    │
-│  │ ─ youtube  │  │              │  │ ─ /graph/visualize    │    │
-│  └────────────┘  └──────────────┘  └───────────────────────┘    │
-└──────┬──────────────┬──────────────┬──────────────┬──────────────┘
-       │              │              │              │
-  ┌────┴────┐   ┌─────┴─────┐  ┌────┴────┐   ┌────┴────┐
-  │ MongoDB │   │  Qdrant   │  │  Neo4j  │   │  GCS    │
-  │ Atlas   │   │  Cloud    │  │  Aura   │   │ Bucket  │
-  └─────────┘   └───────────┘  └─────────┘   └─────────┘
+```mermaid
+flowchart TB
+
+%% =========================
+%% Frontend
+%% =========================
+subgraph FE["Frontend (React)"]
+    Chatbot["Chatbot"]
+    Dashboard["Dashboard"]
+    Files["Files"]
+    GraphView["GraphView 3D"]
+
+    Chatbot --- Dashboard
+    Dashboard --- Files
+    Files --- GraphView
+end
+
+%% REST API Connection
+FE -->|REST API| BE
+
+%% =========================
+%% Backend
+%% =========================
+subgraph BE["Backend (FastAPI)"]
+
+    subgraph Processors
+        P1["audio"]
+        P2["document"]
+        P3["web"]
+        P4["youtube"]
+    end
+
+    subgraph Services
+        S1["embeddings"]
+        S2["graph"]
+        S3["llm"]
+    end
+
+    subgraph Routes["API Routes"]
+        R1["/ingest"]
+        R2["/entries"]
+        R3["/chat/sessions/ask"]
+        R4["/graph/visualize"]
+    end
+
+end
+
+%% =========================
+%% Databases & Storage
+%% =========================
+Mongo["MongoDB Atlas"]
+Qdrant["Qdrant Cloud"]
+Neo4j["Neo4j Aura"]
+GCS["GCS Bucket"]
+
+BE --> Mongo
+BE --> Qdrant
+BE --> Neo4j
+BE --> GCS
 ```
 
 ### Chrome Extension
 
-```
-┌─────────────────────┐    POST /ingest     ┌──────────┐
-│  bREIIn Saver       │ ──────────────────→ │ Backend  │
-│  (Manifest V3)      │                     │          │
-│  Captures active URL │                     └──────────┘
-└─────────────────────┘
+```mermaid
+flowchart LR
+
+    Saver["bREIIn Saver\n(Manifest V3)\nCaptures active URL"]
+    Backend["Backend"]
+
+    Saver -->|POST /ingest| Backend
 ```
 
 ---

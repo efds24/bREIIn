@@ -36,6 +36,7 @@ backend/*.local
 !package.json
 !package-lock.json
 !tsconfig.json
+!extension/manifest.json
 
 # ── Node / Frontend ──────────────────────────────────────────────────────
 node_modules/
