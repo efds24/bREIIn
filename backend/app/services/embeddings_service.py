@@ -102,17 +102,43 @@ class EmbeddingService:
             ),
         )
 
-    def search_similar(self, query: str, top_k: int = 10):
+    def search_similar(self, query: str, top_k: int = 10, doc_id: str = None):
         """Embed a query and return the most similar chunks across all docs."""
         query_vector = self.generate_embedding(query)
-        results = self.qdrant_client.search(
-            collection_name=self.collection_name,
-            query_vector=query_vector,
-            limit=top_k,
-        )
+        # si hay doc_id, significa que solo busca en los chunks de ese doc_id, si no, busca en todos los chunks de todos los documentos
+        if doc_id:
+            results = self.qdrant_client.search(
+                collection_name=self.collection_name,
+                query_vector=query_vector,
+                query_filter=Filter(
+                    must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]
+                ),
+                limit=top_k
+            )
+        else:
+            results = self.qdrant_client.search(
+                collection_name=self.collection_name,
+                query_vector=query_vector,
+                limit=top_k,
+            )
         return [
             {"doc_id": r.payload["doc_id"], "text": r.payload["text"], "score": r.score}
             for r in results
         ]
+        
+    def get_chunk_neighbors(self, doc_id: str, chunk_index: int):
+        """Get adjacent chunks for a given chunk in a document."""
+        results = self.qdrant_client.search(
+            collection_name=self.collection_name,
+            query_vector=[0.0] * 3072, 
+            query_filter=Filter(
+                must=[
+                    FieldCondition(key="doc_id", match=MatchValue(value=doc_id)),
+                    FieldCondition(key="chunk_index", range={"gte": chunk_index - 1, "lte": chunk_index + 1})
+                ]
+            ),
+            limit=3
+        )
+        return sorted(results, key=lambda r: r.payload["chunk_index"])
     
     

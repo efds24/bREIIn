@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Loader2, X, FileText, Link2, Mic, StickyNote, ExternalLink, Play } from 'lucide-react';
+import { Loader2, X, FileText, Link2, Mic, StickyNote, ExternalLink, Play, LayoutGrid, Share2 } from 'lucide-react';
 import { fetchEntries, EntryResponse } from '../api/ingest';
+import { GraphView } from './GraphView';
 
 // Color palette for topic cards
 const TOPIC_COLORS = [
@@ -15,6 +16,13 @@ const TOPIC_COLORS = [
 ];
 
 type DocType = 'enlace' | 'archivo' | 'audio' | 'texto';
+
+const DOC_TYPE_LABELS: Record<DocType, string> = {
+  enlace: 'Enlace',
+  archivo: 'Documento',
+  audio: 'Audio',
+  texto: 'Texto',
+};
 
 interface DashDoc {
   id: string;
@@ -34,7 +42,8 @@ interface TopicGroup {
 }
 
 function mapType(t: string): DocType {
-  switch (t) {
+  const raw = t.replace(/^InputType\./i, '').toLowerCase();
+  switch (raw) {
     case 'youtube': case 'web': return 'enlace';
     case 'audio': return 'audio';
     case 'document': return 'archivo';
@@ -85,7 +94,10 @@ function getColorForType(type: DocType) {
   }
 }
 
+type ViewMode = 'cards' | 'graph';
+
 export function Dashboard() {
+  const [viewMode, setViewMode] = useState<ViewMode>('cards');
   const [topics, setTopics] = useState<TopicGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedTopic, setSelectedTopic] = useState<TopicGroup | null>(null);
@@ -137,11 +149,51 @@ export function Dashboard() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-140px)] p-8" style={{ backgroundColor: '#f5f3ff' }}>
+    <div className="min-h-[calc(100vh-140px)] flex flex-col" style={{ backgroundColor: '#f5f3ff' }}>
+      {/* ── Header with toggle ─────────────────────────────────────── */}
+      <div className="px-8 pt-8 pb-4">
+        <div className="max-w-screen-2xl mx-auto flex items-center justify-between">
+          <h2 className="text-2xl" style={{ color: '#9b87f5', fontWeight: 600 }}>
+            {viewMode === 'cards' ? 'Resumen de Temas' : 'Grafo de Conocimiento'}
+          </h2>
+
+          <div className="flex items-center bg-white rounded-xl shadow-sm p-1 gap-0.5">
+            <button
+              onClick={() => setViewMode('cards')}
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                viewMode === 'cards'
+                  ? 'bg-[#9b87f5] text-white shadow'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              Tarjetas
+            </button>
+            <button
+              onClick={() => setViewMode('graph')}
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                viewMode === 'graph'
+                  ? 'bg-[#9b87f5] text-white shadow'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Share2 className="w-4 h-4" />
+              Grafo
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Graph view ─────────────────────────────────────────────── */}
+      {viewMode === 'graph' ? (
+        <div className="flex-1 px-8 pb-4 flex justify-center" style={{ minHeight: 'calc(100vh - 220px)' }}>
+          <div className="bg-white rounded-2xl shadow-lg overflow-hidden w-full max-w-screen-2xl h-full" style={{ minHeight: 'calc(100vh - 240px)' }}>
+            <GraphView />
+          </div>
+        </div>
+      ) : (
+      <div className="flex-1 p-8 pt-0">
       <div className="max-w-screen-2xl mx-auto">
-        <h2 className="text-2xl mb-8 text-center" style={{ color: '#9b87f5', fontWeight: 600 }}>
-          Resumen de Temas
-        </h2>
 
         {topics.length === 0 ? (
           <p className="text-center text-foreground/60">No hay documentos todavía. Añade información desde el Inbox.</p>
@@ -188,6 +240,8 @@ export function Dashboard() {
           </div>
         )}
       </div>
+      </div>
+      )}
 
       {/* ── Popup de detalle del tema ─────────────────────────────────── */}
       {selectedTopic && (
@@ -254,7 +308,7 @@ export function Dashboard() {
                             className="text-[10px] px-2 py-0.5 rounded-full text-white uppercase tracking-wide"
                             style={{ backgroundColor: color }}
                           >
-                            {doc.type}
+                            {DOC_TYPE_LABELS[doc.type] ?? doc.type}
                           </span>
 
                           {/* Subcategorías */}

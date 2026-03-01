@@ -89,3 +89,21 @@ export async function askQuestion(
   if (!res.ok) throw new Error(`Error ${res.status}`);
   return res.json();
 }
+
+/** RAG-powered ask scoped to a single document. */
+export async function askQuestionAboutDocument(
+  sessionId: string,
+  docId: string,
+  question: string
+): Promise<{ user_message: ChatMessage; assistant_message: ChatMessage }> {
+  const res = await fetch(
+    `${API_BASE}/chat/sessions/${sessionId}/ask-doc/${docId}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-API-Key": API_KEY },
+      body: JSON.stringify({ question }),
+    }
+  );
+  if (!res.ok) throw new Error(`Error ${res.status}`);
+  return res.json();
+}

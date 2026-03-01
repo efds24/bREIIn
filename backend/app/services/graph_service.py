@@ -170,18 +170,25 @@ class GraphService:
                 
     def _create_topic_relationships(self, doc_id: str, content: str, title: str):
         """Use LLM to extract topics and create relationships"""
+        # Extract all existing main topics for similarity comparison
+        query = """
+        MATCH (d:Document)
+        WHERE d.main_topic IS NOT NULL
+        RETURN DISTINCT d.main_topic as main_topic
+        """
+        existing_topics = [record['main_topic'] for record in self.graph.query(query)]
         # Extract topics from the new document
         topic_prompt = PromptTemplate(
-            input_variables=["title", "content"],
+            input_variables=["title", "content", "existing_topics"],
             template="""
             Analyze the following document and extract:
-            1. Main topic (one phrase, ONLY 2-3 words, no more, be general)
+            1. Main topic: ONLY 2-3 words, no more, be general and concise. If the main topic of the document corresponds to one of these existing ones, use one of these: {existing_topics}
             2. 3-5 key subtopics (comma-separated)
             
             Title: {title}
             Content: {content}
             
-            Respond in this format:
+            Respond in this format and in the same language as the rest of the topics:
             MAIN_TOPIC: <topic>
             SUBTOPICS: <subtopic1>, <subtopic2>, ...
             """
@@ -195,7 +202,7 @@ class GraphService:
         main_topic_candidates = []
 
         for chunk in chunks:
-            prompt = topic_prompt.format(title=title, content=chunk)
+            prompt = topic_prompt.format(title=title, content=chunk, existing_topics=existing_topics)
             response_text = self.llm_service.generate_response(prompt)
             
             main_topic = ""
@@ -213,7 +220,7 @@ class GraphService:
 
         # Elegir el main topic más frecuente entre los chunks
         main_topic_final = Counter(main_topic_candidates).most_common(1)[0][0] if main_topic_candidates else ""
-        subtopics_final = Counter(all_subtopics).most_common(5) 
+        subtopics_final = [s for s, _ in Counter(all_subtopics).most_common(5)]
         
         # Store topics in document
         update_query = """
@@ -344,7 +351,8 @@ class GraphService:
             id: d.id,
             title: d.title,
             type: d.doc_type,
-            topic: d.main_topic
+            topic: d.main_topic,
+            subtopics: d.subtopics
         }) as nodes,
         collect({
             source: d.id,
@@ -354,7 +362,30 @@ class GraphService:
         """
         
         result = self.graph.query(query, {"limit": limit})
-        return result[0] if result else {"nodes": [], "relationships": []}
+        if not result:
+            return {"nodes": [], "relationships": []}
+        
+        data = result[0]
+        # Filter out relationships with null targets (from OPTIONAL MATCH)
+        clean_rels = [
+            r for r in (data.get("relationships") or [])
+            if r.get("source") and r.get("target") and r.get("type")
+        ]
+        # Ensure subtopics is always a list
+        clean_nodes = []
+        for n in (data.get("nodes") or []):
+            if not n.get("id"):
+                continue
+            node = dict(n)
+            st = node.get("subtopics")
+            if not isinstance(st, list):
+                node["subtopics"] = []
+            node.setdefault("title", "Sin título")
+            node.setdefault("type", "unknown")
+            node.setdefault("topic", "General")
+            clean_nodes.append(node)
+        
+        return {"nodes": clean_nodes, "relationships": clean_rels}
 
     def get_document_stats(self) -> Dict[str, Any]:
         """Get statistics about the document graph"""
@@ -468,4 +499,47 @@ class GraphService:
         # llamar a LLM
         response = self.llm_service.generate_response(prompt)
         
+        return response['message']['content']
+    
+    
+    def query_by_doc_id(
+        self,
+        doc_id: str,
+        question: str
+    ) -> str:
+        """Query a specific document and its relationships by ID"""
+        doc = self.get_document_by_id(doc_id)
+        if not doc:
+            return "Document not found."
+        
+        chunks = self.embedding_service.search_similar(query=question, doc_id=doc_id)
+        # cogemos el chunk que más score tiene y obtenemos sus vecinos
+        if chunks:
+            top_chunk = chunks[0]
+            context_window = self.embedding_service.get_chunk_neighbors(
+                doc_id=doc_id,
+                chunk_index=top_chunk['chunk_index']
+            )
+        
+        # build context from windowed chunks
+        context = f"Document Title: {doc['title']}\nContent: {doc['content']}\n"
+        for chunk in context_window:
+            context += f"\nChunk {chunk.payload['chunk_index']}: {chunk.payload['text']}\n"
+        
+        prompt = PromptTemplate(
+            input_variables=["context", "question"],
+            template="""
+            You are a helpful assistant that answers questions based on the provided context from a knowledge graph.
+            Use the document content and relationship information to provide comprehensive answers.
+
+            Context from knowledge graph:
+            {context}
+
+            Question: {question}
+
+            Answer (IMPORTANT: you have to answer in the same language as the question, be concise but comprehensive, cite document titles when relevant):
+            """
+        ).format(context=context, question=question)
+        
+        response = self.llm_service.generate_response(prompt)
         return response['message']['content']

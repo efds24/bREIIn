@@ -427,3 +427,16 @@ async def semantic_search(
         raise HTTPException(503, "Graph service not available")
     results = await asyncio.to_thread(graph_service.query, q)
     return {"query": q, "results": results}
+
+@router.get("/search/{doc_id}", summary="Find information related to a document")
+async def search_related(
+    request: Request,
+    doc_id: str = Query(..., description="Document ID to find related information for"),
+    q: str = Query("", description="Optional query to refine results (e.g. 'Find similar documents about machine learning')"),
+):
+    """Find related documents by semantic similarity using Qdrant."""
+    graph_service = getattr(request.app.state, "graph_service", None)
+    if not graph_service:
+        raise HTTPException(503, "Graph service not available")
+    results = await asyncio.to_thread(graph_service.query_by_doc_id, doc_id)
+    return {"doc_id": doc_id, "related": results}
