@@ -111,7 +111,7 @@
 | [Lucide React](https://lucide.dev) | 0.487.0 | SVG icons | ISC |
 | [React Router](https://reactrouter.com) | 7.13.0 | SPA navigation | MIT |
 | [react-dnd](https://react-dnd.github.io/react-dnd) | 16.0.1 | Drag & drop | MIT |
-| [Motion](https://motion.dev) | 12.23.24 | Animations | MIT |
+| [Framer Motion](https://github.com/motiondivision/motion#readme) | 12.23.24 | Animations | MIT |
 | Sonner | 2.0.3 | Toast notifications | MIT |
 | [React Hook Form](https://react-hook-form.com) | 7.55.0 | Form management | MIT |
 
