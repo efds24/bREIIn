@@ -112,8 +112,20 @@
 | [React Router](https://reactrouter.com) | 7.13.0 | SPA navigation | MIT |
 | [react-dnd](https://react-dnd.github.io/react-dnd) | 16.0.1 | Drag & drop | MIT |
 | [Motion](https://motion.dev) | 12.23.24 | Animations | MIT |
-| [Sonner](https://sonner.emilkowal.dev) | 2.0.3 | Toast notifications | MIT |
+| Sonner | 2.0.3 | Toast notifications | MIT |
 | [React Hook Form](https://react-hook-form.com) | 7.55.0 | Form management | MIT |
+
+
+### AI Models
+
+| Model | Provider | License | Purpose |
+|---|---|---|---|
+| [Whisper](https://github.com/openai/whisper) (base, small, medium, large-v3) | OpenAI | MIT | Audio transcription (via faster-whisper, runs locally) |
+| [GPT-OSS 120B](https://ollama.com/) | Ollama | [Ollama Terms of Service](https://ollama.com/terms) | Entity extraction, chat and topic analysis (via Ollama cloud) |
+| [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) | Google | [Google API Terms of Service](https://ai.google.dev/gemini-api/terms) | Text embeddings for vector search (cloud API) |
+| [Gemini](https://ai.google.dev/) | Google | [Google API Terms of Service](https://ai.google.dev/gemini-api/terms) | Text-to-speech generation (cloud API) |
+
+> Whisper runs **fully locally** — no data leaves your machine. GPT-OSS 120B is accessed through Ollama's cloud. Gemini is accessed through Google's cloud API. Both cloud services are subject to their respective Terms of Service.
 
 ### Cloud Services
 
