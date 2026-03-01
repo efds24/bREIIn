@@ -113,8 +113,8 @@ interface FGLink {
 }
 
 type DetailLevel = 'cluster' | 'detail';
-const CLUSTER_THRESHOLD = 500;  // zoom out beyond → cluster
-const DETAIL_THRESHOLD  = 380;  // zoom in below  → expand
+const CLUSTER_THRESHOLD = 700;  // zoom out beyond → cluster
+const DETAIL_THRESHOLD  = 300;  // zoom in below  → expand
 
 // ── cache for THREE sprite textures ──────────────────────────────────
 const spriteCache = new Map<string, THREE.Texture>();
@@ -320,17 +320,23 @@ export function GraphView() {
   useEffect(() => {
     if (loading) return;
     let rafId: number;
+    let lastSwitch = 0;
+    const COOLDOWN = 1500; // ms between LOD switches to prevent loops
     const check = () => {
       const fg = fgRef.current;
       if (fg) {
         const dist = fg.camera().position.length();
-        const prev = detailRef.current;
-        const next: DetailLevel =
-          prev === 'detail'  ? (dist > CLUSTER_THRESHOLD ? 'cluster' : 'detail') :
-          /* cluster */         (dist < DETAIL_THRESHOLD  ? 'detail'  : 'cluster');
-        if (next !== prev) {
-          detailRef.current = next;
-          setDetailLevel(next);
+        const now = performance.now();
+        if (now - lastSwitch > COOLDOWN) {
+          const prev = detailRef.current;
+          const next: DetailLevel =
+            prev === 'detail'  ? (dist > CLUSTER_THRESHOLD ? 'cluster' : 'detail') :
+            /* cluster */         (dist < DETAIL_THRESHOLD  ? 'detail'  : 'cluster');
+          if (next !== prev) {
+            detailRef.current = next;
+            lastSwitch = now;
+            setDetailLevel(next);
+          }
         }
       }
       rafId = requestAnimationFrame(check);
@@ -487,8 +493,8 @@ export function GraphView() {
       />
 
       {/* ── LOD indicator ─────────────────────────────────────────── */}
-      <div className="absolute top-4 left-4 z-10">
-        <div className={`px-3 py-1.5 rounded-full text-xs font-medium shadow transition-all ${
+      <div className="absolute top-2 left-2 sm:top-4 sm:left-4 z-10">
+        <div className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-medium shadow transition-all ${
           detailLevel === 'cluster'
             ? 'bg-amber-100 text-amber-700'
             : 'bg-emerald-100 text-emerald-700'
@@ -500,33 +506,33 @@ export function GraphView() {
       </div>
 
       {/* ── Camera controls ─────────────────────────────────────────── */}
-      <div className="absolute bottom-4 right-4 flex flex-col gap-1.5">
-        <button onClick={zoomIn} className="p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Acercar">
-          <ZoomIn className="w-4 h-4 text-gray-700" />
+      <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 flex flex-col gap-1">
+        <button onClick={zoomIn} className="p-1.5 sm:p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Acercar">
+          <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-700" />
         </button>
-        <button onClick={zoomOut} className="p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Alejar">
-          <ZoomOut className="w-4 h-4 text-gray-700" />
+        <button onClick={zoomOut} className="p-1.5 sm:p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Alejar">
+          <ZoomOut className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-700" />
         </button>
-        <button onClick={zoomFit} className="p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Ajustar">
-          <Maximize className="w-4 h-4 text-gray-700" />
+        <button onClick={zoomFit} className="p-1.5 sm:p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Ajustar">
+          <Maximize className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-700" />
         </button>
-        <button onClick={resetRotation} className="p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Resetear vista">
-          <RotateCcw className="w-4 h-4 text-gray-700" />
+        <button onClick={resetRotation} className="p-1.5 sm:p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors" title="Resetear vista">
+          <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-700" />
         </button>
       </div>
 
       {/* ── Filter toggle button ────────────────────────────────────── */}
       <button
         onClick={() => setShowFilters((p) => !p)}
-        className="absolute top-4 right-4 p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors"
+        className="absolute top-2 right-2 sm:top-4 sm:right-4 p-1.5 sm:p-2 bg-white/90 shadow rounded-lg hover:bg-white transition-colors"
         title="Filtros"
       >
-        <Filter className="w-4 h-4 text-gray-700" />
+        <Filter className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-700" />
       </button>
 
-      {/* ── Filter panel ────────────────────────────────────────────── */}
+      {/* ── Filter panel ──────────────────────────────────────────────── */}
       {showFilters && (
-        <div className="absolute top-14 right-4 w-72 bg-white rounded-2xl shadow-2xl p-5 max-h-[70vh] overflow-y-auto z-10">
+        <div className="absolute top-12 right-2 sm:top-14 sm:right-4 w-[calc(100vw-2rem)] sm:w-72 bg-white rounded-2xl shadow-2xl p-4 sm:p-5 max-h-[70vh] overflow-y-auto z-10">
           <div className="flex items-center justify-between mb-4">
             <h4 className="font-semibold text-sm text-gray-700">Filtros</h4>
             <button onClick={() => setShowFilters(false)} className="p-1 hover:bg-gray-100 rounded">

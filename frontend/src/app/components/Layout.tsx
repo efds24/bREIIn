@@ -14,15 +14,15 @@ export function Layout() {
     <div className="min-h-screen flex flex-col bg-background">
       {/* Header con pestañas */}
       <header className="bg-white border-b border-border shadow-sm sticky top-0 z-50">
-        <div className="max-w-screen-2xl mx-auto px-6 py-3">
+        <div className="max-w-screen-2xl mx-auto px-3 sm:px-6 py-2 sm:py-3">
           {/* Título y pestañas en la misma línea */}
           <div className="flex items-center justify-between">
-            <h1 className="text-2xl tracking-tight" style={{ color: '#9b87f5', fontWeight: 600 }}>
+            <h1 className="text-lg sm:text-2xl tracking-tight" style={{ color: '#9b87f5', fontWeight: 600 }}>
               bREIIn
             </h1>
             
             {/* Pestañas de navegación */}
-            <nav className="flex gap-2">
+            <nav className="flex gap-1 sm:gap-2">
               {tabs.map((tab) => {
                 const isActive = location.pathname === tab.path;
                 const Icon = tab.icon;
@@ -32,15 +32,16 @@ export function Layout() {
                     key={tab.path}
                     to={tab.path}
                     className={`
-                      flex items-center gap-2 px-5 py-2 rounded-xl transition-all
+                      flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 rounded-xl transition-all text-sm sm:text-base
                       ${isActive 
                         ? 'bg-primary text-white shadow-md' 
                         : 'bg-secondary text-secondary-foreground hover:bg-accent'
                       }
                     `}
+                    title={tab.name}
                   >
                     <Icon className="w-4 h-4" />
-                    <span>{tab.name}</span>
+                    <span className="hidden sm:inline">{tab.name}</span>
                   </Link>
                 );
               })}

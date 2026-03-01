@@ -121,9 +121,8 @@
 | Model | Provider | License | Purpose |
 |---|---|---|---|
 | [Whisper](https://github.com/openai/whisper) (base, small, medium, large-v3) | OpenAI | MIT | Audio transcription (via faster-whisper, runs locally) |
-| [GPT-OSS 120B](https://ollama.com/) | Ollama | [Ollama Terms of Service](https://ollama.com/terms) | Entity extraction, chat and topic analysis (via Ollama cloud) |
+| [GPT-OSS 120B](https://ollama.com/) | Ollama | Apache 2.0 | Entity extraction, chat and topic analysis (via Ollama cloud) |
 | [Gemini Embedding](https://ai.google.dev/gemini-api/docs/embeddings) | Google | [Google API Terms of Service](https://ai.google.dev/gemini-api/terms) | Text embeddings for vector search (cloud API) |
-| [Gemini](https://ai.google.dev/) | Google | [Google API Terms of Service](https://ai.google.dev/gemini-api/terms) | Text-to-speech generation (cloud API) |
 
 > Whisper runs **fully locally** — no data leaves your machine. GPT-OSS 120B is accessed through Ollama's cloud. Gemini is accessed through Google's cloud API. Both cloud services are subject to their respective Terms of Service.
 

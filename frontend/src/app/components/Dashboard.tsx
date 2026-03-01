@@ -151,34 +151,34 @@ export function Dashboard() {
   return (
     <div className="min-h-[calc(100vh-140px)] flex flex-col" style={{ backgroundColor: '#f5f3ff' }}>
       {/* ── Header with toggle ─────────────────────────────────────── */}
-      <div className="px-8 pt-8 pb-4">
-        <div className="max-w-screen-2xl mx-auto flex items-center justify-between">
-          <h2 className="text-2xl" style={{ color: '#9b87f5', fontWeight: 600 }}>
+      <div className="px-4 sm:px-8 pt-4 sm:pt-8 pb-4">
+        <div className="max-w-screen-2xl mx-auto flex items-center justify-between gap-3">
+          <h2 className="text-lg sm:text-2xl truncate" style={{ color: '#9b87f5', fontWeight: 600 }}>
             {viewMode === 'cards' ? 'Resumen de Temas' : 'Grafo de Conocimiento'}
           </h2>
 
-          <div className="flex items-center bg-white rounded-xl shadow-sm p-1 gap-0.5">
+          <div className="flex items-center bg-white rounded-xl shadow-sm p-1 gap-0.5 shrink-0">
             <button
               onClick={() => setViewMode('cards')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 viewMode === 'cards'
                   ? 'bg-[#9b87f5] text-white shadow'
                   : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
               }`}
             >
               <LayoutGrid className="w-4 h-4" />
-              Tarjetas
+              <span className="hidden sm:inline">Tarjetas</span>
             </button>
             <button
               onClick={() => setViewMode('graph')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 viewMode === 'graph'
                   ? 'bg-[#9b87f5] text-white shadow'
                   : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
               }`}
             >
               <Share2 className="w-4 h-4" />
-              Grafo
+              <span className="hidden sm:inline">Grafo</span>
             </button>
           </div>
         </div>
@@ -186,25 +186,25 @@ export function Dashboard() {
 
       {/* ── Graph view ─────────────────────────────────────────────── */}
       {viewMode === 'graph' ? (
-        <div className="flex-1 px-8 pb-4 flex justify-center" style={{ minHeight: 'calc(100vh - 220px)' }}>
+        <div className="flex-1 px-3 sm:px-8 pb-4 flex justify-center" style={{ minHeight: 'calc(100vh - 220px)' }}>
           <div className="bg-white rounded-2xl shadow-lg overflow-hidden w-full max-w-screen-2xl h-full" style={{ minHeight: 'calc(100vh - 240px)' }}>
             <GraphView />
           </div>
         </div>
       ) : (
-      <div className="flex-1 p-8 pt-0">
+      <div className="flex-1 p-4 sm:p-8 pt-0">
       <div className="max-w-screen-2xl mx-auto">
 
         {topics.length === 0 ? (
           <p className="text-center text-foreground/60">No hay documentos todavía. Añade información desde el Inbox.</p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
             {topics.map((topic) => (
               <div
                 key={topic.name}
                 onClick={() => setSelectedTopic(topic)}
-                className="p-6 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-rotate-1 cursor-pointer"
-                style={{ backgroundColor: topic.color, minHeight: '200px' }}
+                className="p-4 sm:p-6 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-rotate-1 cursor-pointer"
+                style={{ backgroundColor: topic.color, minHeight: '160px' }}
               >
                 <h3 className="text-xl mb-4 text-white pb-3 border-b border-white/30" style={{ fontWeight: 600 }}>
                   {topic.name}

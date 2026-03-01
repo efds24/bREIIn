@@ -279,25 +279,25 @@ export function Archivos() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-140px)] p-8">
+    <div className="min-h-[calc(100vh-140px)] p-4 sm:p-8">
       <div className="max-w-screen-xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
-          <h2 className="text-2xl" style={{ color: '#9b87f5', fontWeight: 600 }}>
+        <div className="flex items-center justify-between mb-6 sm:mb-8 gap-3">
+          <h2 className="text-lg sm:text-2xl" style={{ color: '#9b87f5', fontWeight: 600 }}>
             Inbox
           </h2>
           
           {/* Botón para añadir información */}
           <button
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-5 py-3 bg-primary text-white rounded-xl hover:shadow-lg transition-all"
+            className="flex items-center gap-2 px-3 sm:px-5 py-2.5 sm:py-3 bg-primary text-white rounded-xl hover:shadow-lg transition-all shrink-0"
           >
             <Plus className="w-5 h-5" />
-            <span>Añadir Información</span>
+            <span className="hidden sm:inline">Añadir Información</span>
           </button>
         </div>
 
         {/* Filtros de tipo */}
-        <div className="flex flex-wrap gap-3 mb-8">
+        <div className="flex flex-wrap gap-2 sm:gap-3 mb-6 sm:mb-8">
           {fileTypes.map((type) => {
             const Icon = type.icon;
             const isSelected = selectedType === type.id;
@@ -306,8 +306,9 @@ export function Archivos() {
               <button
                 key={type.id}
                 onClick={() => setSelectedType(type.id)}
+                title={type.label}
                 className={`
-                  flex items-center gap-2 px-5 py-3 rounded-xl transition-all
+                  flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2 sm:py-3 rounded-xl transition-all text-sm sm:text-base
                   ${
                     isSelected
                       ? 'bg-primary text-white shadow-md'
@@ -316,7 +317,7 @@ export function Archivos() {
                 `}
               >
                 <Icon className="w-4 h-4" />
-                <span>{type.label}</span>
+                <span className="hidden sm:inline">{type.label}</span>
               </button>
             );
           })}
@@ -338,15 +339,15 @@ export function Archivos() {
                 return (
                   <div
                     key={doc.id}
-                    className="p-5 hover:bg-secondary/50 transition-colors cursor-pointer flex items-center gap-4"
+                    className="p-3 sm:p-5 hover:bg-secondary/50 transition-colors cursor-pointer flex items-center gap-3 sm:gap-4"
                     onClick={() => handleDocumentClick(doc)}
                   >
                     {/* Icono del tipo */}
                     <div
-                      className="w-12 h-12 rounded-xl flex items-center justify-center"
+                      className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center shrink-0"
                       style={{ backgroundColor: `${color}20` }}
                     >
-                      <Icon className="w-6 h-6" style={{ color }} />
+                      <Icon className="w-5 h-5 sm:w-6 sm:h-6" style={{ color }} />
                     </div>
 
                     {/* Información del archivo */}
@@ -378,7 +379,7 @@ export function Archivos() {
                     </div>
 
                     {/* Badge de categoría */}
-                    <div className="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm whitespace-nowrap">
+                    <div className="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm whitespace-nowrap hidden md:block">
                       {doc.mainCategory}
                     </div>
 
@@ -433,36 +434,39 @@ export function Archivos() {
             <div className="flex border-b border-border">
               <button
                 onClick={() => setActiveTab('enlace')}
-                className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 transition-colors ${
+                className={`flex-1 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3 sm:py-4 transition-colors ${
                   activeTab === 'enlace'
                     ? 'border-b-2 border-primary text-primary bg-primary/5'
                     : 'text-foreground/60 hover:bg-secondary/50'
                 }`}
+                title="Enlace"
               >
                 <Link2 className="w-4 h-4" />
-                <span>Enlace</span>
+                <span className="hidden sm:inline">Enlace</span>
               </button>
               <button
                 onClick={() => setActiveTab('texto')}
-                className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 transition-colors ${
+                className={`flex-1 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3 sm:py-4 transition-colors ${
                   activeTab === 'texto'
                     ? 'border-b-2 border-primary text-primary bg-primary/5'
                     : 'text-foreground/60 hover:bg-secondary/50'
                 }`}
+                title="Texto"
               >
                 <StickyNote className="w-4 h-4" />
-                <span>Texto</span>
+                <span className="hidden sm:inline">Texto</span>
               </button>
               <button
                 onClick={() => setActiveTab('archivo')}
-                className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 transition-colors ${
+                className={`flex-1 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3 sm:py-4 transition-colors ${
                   activeTab === 'archivo'
                     ? 'border-b-2 border-primary text-primary bg-primary/5'
                     : 'text-foreground/60 hover:bg-secondary/50'
                 }`}
+                title="Archivo"
               >
                 <Upload className="w-4 h-4" />
-                <span>Archivo</span>
+                <span className="hidden sm:inline">Archivo</span>
               </button>
             </div>
 

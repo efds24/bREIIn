@@ -61,8 +61,9 @@ function mapType(t: string): ChatDoc['type'] {
 export function Chatbot() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  // Start sidebars collapsed on mobile (< md)
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(() => window.innerWidth >= 768);
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const [viewingDocument, setViewingDocument] = useState<ChatDoc | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -266,12 +267,22 @@ export function Chatbot() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-100px)]">
+    <div className="flex h-[calc(100vh-80px)] sm:h-[calc(100vh-100px)] relative">
+      {/* Overlay backdrop for mobile sidebars */}
+      {(leftSidebarOpen || rightSidebarOpen) && (
+        <div
+          className="fixed inset-0 bg-black/30 z-30 md:hidden"
+          onClick={() => { setLeftSidebarOpen(false); setRightSidebarOpen(false); }}
+        />
+      )}
+
       {/* Sidebar izquierdo - Documentos */}
       <div
-        className={`bg-white border-r border-border transition-all duration-300 ${
-          leftSidebarOpen ? 'w-52' : 'w-10'
-        }`}
+        className={`bg-white border-r border-border transition-all duration-300
+          fixed md:relative inset-y-0 left-0 z-40 md:z-auto
+          ${leftSidebarOpen ? 'w-64 sm:w-52 translate-x-0' : 'w-10 -translate-x-full md:translate-x-0'}
+          md:translate-x-0
+        `}
       >
         <div className="h-full flex flex-col">
           <div className="p-3 border-b border-border flex items-center justify-between">
@@ -320,14 +331,18 @@ export function Chatbot() {
                   {filteredDocuments.map((doc) => (
                     <div
                       key={doc.id}
-                      className={`group p-2 rounded-lg cursor-pointer transition-colors text-xs flex items-center justify-between gap-1 ${
+                      className={`group p-2 rounded-lg cursor-pointer transition-colors text-xs flex items-center gap-2 ${
                         focusedDoc?.id === doc.id
                           ? 'bg-primary/15 ring-1 ring-primary/40'
                           : 'hover:bg-secondary'
                       }`}
                       onClick={() => handleDocumentClick(doc)}
                     >
-                      <span className="truncate">{doc.name}</span>
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: getColorForType(doc.type) }}
+                      />
+                      <span className="truncate flex-1">{doc.name}</span>
                       <button
                         title="Preguntar sobre este documento"
                         onClick={(e) => {
@@ -357,10 +372,27 @@ export function Chatbot() {
       </div>
 
       {/* Área de chat central */}
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Mobile sidebar toggles */}
+        <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-white md:hidden">
+          <button
+            onClick={() => { setLeftSidebarOpen(!leftSidebarOpen); setRightSidebarOpen(false); }}
+            className="p-2 rounded-lg hover:bg-secondary transition-colors"
+          >
+            <FileText className="w-4 h-4 text-primary" />
+          </button>
+          <span className="text-xs text-foreground/50">bREIIn Chat</span>
+          <button
+            onClick={() => { setRightSidebarOpen(!rightSidebarOpen); setLeftSidebarOpen(false); }}
+            className="p-2 rounded-lg hover:bg-secondary transition-colors"
+          >
+            <Tag className="w-4 h-4 text-primary" />
+          </button>
+        </div>
+
         {/* Banner de solo lectura cuando se ve el historial */}
         {viewingSession && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between">
+          <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-2 flex items-center justify-between">
             <span className="text-xs text-amber-700 flex items-center gap-2">
               <History className="w-3.5 h-3.5" />
               Viendo conversación del{' '}
@@ -380,20 +412,20 @@ export function Chatbot() {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6">
           {/* Mensajes a mostrar: historial o activos */}
           {(() => {
             const displayMessages = viewingMessages ?? messages;
             return displayMessages.length === 0 ? (
-            <div className="max-w-3xl mx-auto mt-16 text-center">
-              <h2 className="text-3xl mb-4" style={{ color: '#9b87f5', fontWeight: 600 }}>
+            <div className="max-w-3xl mx-auto mt-8 sm:mt-16 text-center px-2">
+              <h2 className="text-xl sm:text-3xl mb-3 sm:mb-4" style={{ color: '#9b87f5', fontWeight: 600 }}>
                 ¡Hola! Bienvenido a bREIIn
               </h2>
-              <p className="text-lg mb-8 text-foreground/70">
+              <p className="text-sm sm:text-lg mb-6 sm:mb-8 text-foreground/70">
                 Pregúntame lo que quieras sobre los archivos que has almacenado para más adelante.
               </p>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 sm:mt-8">
                 {EXAMPLE_QUESTIONS.map((question, index) => (
                   <button
                     key={index}
@@ -447,9 +479,9 @@ export function Chatbot() {
 
         {/* Barra de entrada — solo visible en conversación activa */}
         {!viewingSession && (
-        <div className="border-t border-border bg-white p-6">
+        <div className="border-t border-border bg-white p-3 sm:p-6">
           <div className="max-w-3xl mx-auto relative">
-            <div className="flex gap-3 items-center bg-input-background rounded-2xl px-4 py-3 border border-border focus-within:border-primary transition-colors">
+            <div className="flex gap-2 sm:gap-3 items-center bg-input-background rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 border border-border focus-within:border-primary transition-colors">
               {/* Botón circular de historial */}
               <button
                 onClick={() => setHistoryOpen(!historyOpen)}
@@ -496,7 +528,7 @@ export function Chatbot() {
 
             {/* Popover de historial */}
             {historyOpen && (
-              <div className="absolute bottom-full left-0 mb-2 w-72 bg-white rounded-xl border border-border shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div className="absolute bottom-full left-0 mb-2 w-[calc(100vw-2rem)] sm:w-72 bg-white rounded-xl border border-border shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-200">
                 {/* Cabecera */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-border">
                   <div className="flex items-center gap-2">
@@ -559,9 +591,11 @@ export function Chatbot() {
 
       {/* Sidebar derecho - Temas */}
       <div
-        className={`bg-white border-l border-border transition-all duration-300 ${
-          rightSidebarOpen ? 'w-52' : 'w-10'
-        }`}
+        className={`bg-white border-l border-border transition-all duration-300
+          fixed md:relative inset-y-0 right-0 z-40 md:z-auto
+          ${rightSidebarOpen ? 'w-64 sm:w-52 translate-x-0' : 'w-10 translate-x-full md:translate-x-0'}
+          md:translate-x-0
+        `}
       >
         <div className="h-full flex flex-col">
           <div className="p-3 border-b border-border flex items-center justify-between">
