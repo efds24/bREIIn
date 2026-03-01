@@ -19,8 +19,8 @@ substitutions:
   _PROJECT_NUMBER: "719766683124"
   _BACKEND_SERVICE: breiin-api
   _FRONTEND_SERVICE: breiin-web
-  _BACKEND_IMAGE: gcr.io/${PROJECT_ID}/breiin-api
-  _FRONTEND_IMAGE: gcr.io/${PROJECT_ID}/breiin-web
+  _BACKEND_IMAGE: europe-southwest1-docker.pkg.dev/${PROJECT_ID}/breiin-repo/breiin-api
+  _FRONTEND_IMAGE: europe-southwest1-docker.pkg.dev/${PROJECT_ID}/breiin-repo/breiin-web
   _BACKEND_URL: https://breiin-api-719766683124.europe-southwest1.run.app
   _FRONTEND_URL: https://breiin-web-719766683124.europe-southwest1.run.app
   _GCS_BUCKET: breiin-documents
