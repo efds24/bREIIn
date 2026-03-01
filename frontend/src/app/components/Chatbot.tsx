@@ -17,6 +17,7 @@ interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  docContext?: string; // nombre del documento enfocado
 }
 
 interface ChatDoc {
@@ -160,7 +161,12 @@ export function Chatbot() {
     setInputValue('');
 
     // Optimistic UI: show the user message immediately
-    const tempUserMsg: Message = { id: `tmp-${Date.now()}`, role: 'user', content: userText };
+    const tempUserMsg: Message = {
+      id: `tmp-${Date.now()}`,
+      role: 'user',
+      content: userText,
+      ...(focusedDoc ? { docContext: focusedDoc.name } : {}),
+    };
     setMessages((prev) => [...prev, tempUserMsg]);
 
     try {
@@ -177,16 +183,33 @@ export function Chatbot() {
       setMessages((prev) => [...prev, typingMsg]);
 
       // Call RAG-powered ask endpoint (scoped to doc if focused)
-      const { user_message, assistant_message } = focusedDoc
-        ? await askQuestionAboutDocument(sessionId, focusedDoc.id, userText)
-        : await askQuestion(sessionId, userText);
+      let user_message: { id: string; content: string };
+      let assistant_message: { id: string; content: string };
+
+      if (focusedDoc) {
+        const data = await askQuestionAboutDocument(sessionId, focusedDoc.id, userText);
+        let answer = typeof data.related === 'string' ? data.related : JSON.stringify(data.related, null, 2);
+        // Clean up escaped newlines and ensure proper markdown formatting
+        answer = answer.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+        user_message = { id: `usr-${Date.now()}`, content: userText };
+        assistant_message = { id: `ast-${Date.now()}`, content: answer };
+      } else {
+        const data = await askQuestion(sessionId, userText);
+        user_message = data.user_message;
+        assistant_message = data.assistant_message;
+      }
 
       // Replace temp user msg with persisted one, remove typing, add real answer
       setMessages((prev) =>
         prev
           .filter((m) => m.id !== typingMsg.id)
           .map((m) => (m.id === tempUserMsg.id ? { ...m, id: user_message.id } : m))
-          .concat({ id: assistant_message.id, role: 'assistant', content: assistant_message.content })
+          .concat({
+            id: assistant_message.id,
+            role: 'assistant',
+            content: assistant_message.content,
+            ...(focusedDoc ? { docContext: focusedDoc.name } : {}),
+          })
       );
 
       // Refresh sidebar history
@@ -390,12 +413,22 @@ export function Chatbot() {
                   className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[80%] p-4 rounded-2xl ${
+                    className={`max-w-[80%] rounded-2xl ${
                       message.role === 'user'
                         ? 'bg-primary text-white'
                         : 'bg-white border border-border'
                     }`}
                   >
+                    {/* Badge de documento enfocado */}
+                    {message.docContext && (
+                      <div className={`flex items-center gap-1.5 px-4 pt-3 pb-0 text-xs ${
+                        message.role === 'user' ? 'text-white/70' : 'text-primary'
+                      }`}>
+                        <FileText className="w-3 h-3" />
+                        <span className="font-medium truncate">{message.docContext}</span>
+                      </div>
+                    )}
+                    <div className="p-4">
                     {message.role === 'assistant' ? (
                       <div className="prose prose-sm max-w-none prose-headings:text-foreground prose-p:text-foreground prose-strong:text-foreground prose-li:text-foreground prose-code:bg-gray-100 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-pre:bg-gray-900 prose-pre:text-gray-100 prose-pre:rounded-xl prose-a:text-primary prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5">
                         <ReactMarkdown>{message.content}</ReactMarkdown>
@@ -403,6 +436,7 @@ export function Chatbot() {
                     ) : (
                       <p>{message.content}</p>
                     )}
+                    </div>
                   </div>
                 </div>
               ))}

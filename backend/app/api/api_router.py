@@ -13,7 +13,7 @@ from typing import Annotated
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, UploadFile
 
 from app.core.auth import require_api_key
 from app.core.db import get_collection
@@ -316,12 +316,19 @@ async def ingest(
 
         # ── PLAIN TEXT ─────────────────────────────────────────────────────
         elif input_type == InputType.TEXT:
+            # If a .txt file was uploaded, read its content as the note text
+            if file and not text:
+                file_bytes = await file.read()
+                text = file_bytes.decode("utf-8", errors="replace")
             result = {
                 "type": InputType.TEXT,
                 "content": text,
                 "metadata": {
                     "char_count": len(text),
                     "word_count": len(text.split()),
+                    **({
+                        "title": file.filename.rsplit(".", 1)[0]
+                    } if file and file.filename else {}),
                 },
             }
             entry_id = await _persist(result, request)
@@ -431,12 +438,12 @@ async def semantic_search(
 @router.get("/search/{doc_id}", summary="Find information related to a document")
 async def search_related(
     request: Request,
-    doc_id: str = Query(..., description="Document ID to find related information for"),
+    doc_id: str = Path(..., description="Document ID to find related information for"),
     q: str = Query("", description="Optional query to refine results (e.g. 'Find similar documents about machine learning')"),
 ):
     """Find related documents by semantic similarity using Qdrant."""
     graph_service = getattr(request.app.state, "graph_service", None)
     if not graph_service:
         raise HTTPException(503, "Graph service not available")
-    results = await asyncio.to_thread(graph_service.query_by_doc_id, doc_id)
+    results = await asyncio.to_thread(graph_service.query_by_doc_id, doc_id, q)
     return {"doc_id": doc_id, "related": results}

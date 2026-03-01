@@ -81,7 +81,7 @@
 | [Uvicorn](https://www.uvicorn.org) | 0.41.0 | ASGI server | BSD-3 |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | 1.2.1 | Local audio transcription | MIT |
 | [PyMongo](https://pymongo.readthedocs.io) | 4.16.0 | MongoDB driver | Apache-2.0 |
-| [neo4j](https://neo4j.com/docs/python-manual/current/) | 5.28.1 | Neo4j driver | GPLv3 |
+| [neo4j](https://neo4j.com/docs/python-manual/current/) | 5.28.1 | Neo4j driver | Apache-2.0 |
 | [qdrant-client](https://qdrant.tech) | 1.11.1 | Qdrant client (vector DB) | Apache-2.0 |
 | [google-genai](https://ai.google.dev) | 1.12.1 | Google AI embeddings | Apache-2.0 |
 | [google-cloud-storage](https://cloud.google.com/storage) | 3.9.0 | File storage on GCS | Apache-2.0 |
@@ -111,7 +111,7 @@
 | [Lucide React](https://lucide.dev) | 0.487.0 | SVG icons | ISC |
 | [React Router](https://reactrouter.com) | 7.13.0 | SPA navigation | MIT |
 | [react-dnd](https://react-dnd.github.io/react-dnd) | 16.0.1 | Drag & drop | MIT |
-| [Motion](https://motion.dev) | 12.23.24 | Animations | MIT |
+| [Framer Motion](https://github.com/motiondivision/motion#readme) | 12.23.24 | Animations | MIT |
 | Sonner | 2.0.3 | Toast notifications | MIT |
 | [React Hook Form](https://react-hook-form.com) | 7.55.0 | Form management | MIT |
 

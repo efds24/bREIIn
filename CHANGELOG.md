@@ -28,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Google GenAI** (`multilingual-e5-large` by default) — generates vector embeddings for document chunks, enabling semantic similarity search across the knowledge base
 
 #### Frontend & Visualization
-- Interactive 2D knowledge graph visualization and dashboard
+- Interactive 3D knowledge graph visualization and dashboard
 - RAG chatbot interface with session history
 
 #### Chrome Extension
