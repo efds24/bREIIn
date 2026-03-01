@@ -518,7 +518,7 @@ class GraphService:
             top_chunk = chunks[0]
             context_window = self.embedding_service.get_chunk_neighbors(
                 doc_id=doc_id,
-                chunk_index=top_chunk.playload['chunk_index']
+                chunk_index=top_chunk['chunk_index']
             )
         
         # build context from windowed chunks
@@ -542,4 +542,4 @@ class GraphService:
         ).format(context=context, question=question)
         
         response = self.llm_service.generate_response(prompt)
-        return response['message']['content']
+        return response
