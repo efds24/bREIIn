@@ -1,9 +1,14 @@
 from google import genai
+from google.genai.errors import ClientError
 from qdrant_client import QdrantClient
 from app.core.config import QDRANT_API_KEY, QDRANT_HOST, QDRANT_COLLECTION, GOOGLE_API_KEY
 import uuid
+import time
+import logging
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from qdrant_client.models import Filter, FieldCondition, MatchValue
+
+logger = logging.getLogger(__name__)
 
 class EmbeddingService:
     def __init__(self, embedding_model):
@@ -20,12 +25,21 @@ class EmbeddingService:
         )
         self.collection_name = QDRANT_COLLECTION
 
-    def generate_embedding(self, text):
-        response = self.client.models.embed_content(
-            model=self.embedding_model,
-            contents=text,
-        )
-        return response.embeddings[0].values
+    def generate_embedding(self, text, max_retries=3):
+        for attempt in range(max_retries):
+            try:
+                response = self.client.models.embed_content(
+                    model=self.embedding_model,
+                    contents=text,
+                )
+                return response.embeddings[0].values
+            except ClientError as e:
+                if e.status_code == 429 and attempt < max_retries - 1:
+                    wait = min(30 * (2 ** attempt), 120)
+                    logger.warning(f"Rate limited. Retrying in {wait}s (attempt {attempt + 1}/{max_retries})")
+                    time.sleep(wait)
+                else:
+                    raise
         
     
     def generate_embeddings_for_doc(self, doc_id, content):
@@ -122,7 +136,7 @@ class EmbeddingService:
                 limit=top_k,
             )
         return [
-            {"doc_id": r.payload["doc_id"], "text": r.payload["text"], "score": r.score}
+            {"doc_id": r.payload["doc_id"], "text": r.payload["text"], "score": r.score, "chunk_index": r.payload["chunk_index"]}
             for r in results
         ]
         

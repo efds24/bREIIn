@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from 'react-router';
-import { MessageSquare, LayoutDashboard, FolderOpen } from 'lucide-react';
+import { MessageSquare, LayoutDashboard, FolderOpen, Github } from 'lucide-react';
 
 export function Layout() {
   const location = useLocation();
@@ -45,6 +45,16 @@ export function Layout() {
                 );
               })}
             </nav>
+
+            <a
+              href="https://github.com/efds24/bREIIn"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2 rounded-xl text-foreground/50 hover:text-foreground hover:bg-secondary transition-colors"
+              title="Ver en GitHub"
+            >
+              <Github className="w-5 h-5" />
+            </a>
           </div>
         </div>
       </header>

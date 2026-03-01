@@ -4,61 +4,47 @@ import * as THREE from 'three';
 import { ZoomIn, ZoomOut, Maximize, Filter, X, RotateCcw } from 'lucide-react';
 import { fetchGraphData, type GraphNode } from '../api/graph';
 
-// ── Animated graph skeleton while loading ────────────────────────────
+// ── Simplified animated graph skeleton while loading ─────────────────
 const SKEL_NODES = [
-  { x: 50, y: 40 }, { x: 25, y: 70 }, { x: 75, y: 70 },
-  { x: 15, y: 35 }, { x: 85, y: 35 }, { x: 50, y: 85 },
-  { x: 10, y: 60 }, { x: 90, y: 60 }, { x: 40, y: 18 },
-  { x: 60, y: 18 }, { x: 50, y: 65 },
+  { x: 50, y: 35, r: 5, dx: 3, dy: 2 },
+  { x: 25, y: 65, r: 3.5, dx: -4, dy: 3 },
+  { x: 75, y: 65, r: 3.5, dx: 4, dy: -3 },
+  { x: 20, y: 30, r: 3, dx: -3, dy: -4 },
+  { x: 80, y: 30, r: 3, dx: 3, dy: 4 },
 ];
-const SKEL_LINKS = [
-  [0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [1, 5], [2, 5],
-  [3, 6], [4, 7], [1, 6], [2, 7], [0, 8], [0, 9], [8, 3],
-  [9, 4], [5, 10], [1, 10], [2, 10],
-];
-const SKEL_PATHS = [
-  'M0,0 C8,-6 12,6 0,0',  'M0,0 C-10,5 -5,-10 0,0',
-  'M0,0 C10,5 5,-10 0,0', 'M0,0 C-6,-8 8,-4 0,0',
-  'M0,0 C6,-8 -8,-4 0,0', 'M0,0 C5,8 -8,4 0,0',
-  'M0,0 C-8,6 -4,-8 0,0', 'M0,0 C8,6 4,-8 0,0',
-  'M0,0 C-5,-7 7,5 0,0',  'M0,0 C5,-7 -7,5 0,0',
-  'M0,0 C-6,5 6,-5 0,0',
+const SKEL_LINKS: [number, number][] = [
+  [0, 1], [0, 2], [0, 3], [0, 4], [1, 2],
 ];
 
 function GraphSkeleton() {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-6 select-none">
-      <svg viewBox="0 0 100 100" className="w-64 h-64" style={{ filter: 'drop-shadow(0 4px 12px rgba(155,135,245,.25))' }}>
-        <defs>
-          {SKEL_NODES.map((_n, i) => (
-            <path key={`p${i}`} id={`orbit${i}`} d={SKEL_PATHS[i]} />
-          ))}
-        </defs>
+    <div className="flex-1 flex flex-col items-center justify-center gap-4 select-none">
+      <svg viewBox="0 0 100 100" className="w-48 h-48">
+        {/* Animated links that follow the nodes */}
         {SKEL_LINKS.map(([a, b], i) => {
           const na = SKEL_NODES[a], nb = SKEL_NODES[b];
           return (
-            <line key={`l${i}`} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y}
-              stroke="#c4b5fd" strokeWidth="0.5" opacity="0.4">
-              <animate attributeName="opacity" values="0.15;0.55;0.15" dur={`${2.2 + i * 0.18}s`} repeatCount="indefinite" />
+            <line key={`l${i}`}
+              stroke="#c4b5fd" strokeWidth="0.6" opacity="0.5"
+            >
+              <animate attributeName="x1" values={`${na.x};${na.x + na.dx};${na.x}`} dur={`${3 + a * 0.5}s`} repeatCount="indefinite" />
+              <animate attributeName="y1" values={`${na.y};${na.y + na.dy};${na.y}`} dur={`${3 + a * 0.5}s`} repeatCount="indefinite" />
+              <animate attributeName="x2" values={`${nb.x};${nb.x + nb.dx};${nb.x}`} dur={`${3 + b * 0.5}s`} repeatCount="indefinite" />
+              <animate attributeName="y2" values={`${nb.y};${nb.y + nb.dy};${nb.y}`} dur={`${3 + b * 0.5}s`} repeatCount="indefinite" />
+              <animate attributeName="opacity" values="0.2;0.5;0.2" dur={`${2 + i * 0.3}s`} repeatCount="indefinite" />
             </line>
           );
         })}
-        {SKEL_NODES.map((n, i) => {
-          const r = i === 0 ? 4.5 : i === 10 ? 3.5 : 3;
-          return (
-            <g key={`n${i}`}>
-              <circle cx={0} cy={0} r={r} fill={PALETTE[i % PALETTE.length]}>
-                <animateMotion path={SKEL_PATHS[i]} dur={`${3 + i * 0.4}s`} repeatCount="indefinite" begin={`${i * 0.2}s`} />
-                <animate attributeName="r" values={`${r - 0.8};${r + 1.2};${r - 0.8}`} dur={`${1.6 + i * 0.14}s`} repeatCount="indefinite" />
-                <animate attributeName="opacity" values="0.45;1;0.45" dur={`${1.6 + i * 0.14}s`} repeatCount="indefinite" />
-                <set attributeName="cx" to={`${n.x}`} />
-                <set attributeName="cy" to={`${n.y}`} />
-              </circle>
-            </g>
-          );
-        })}
+        {/* Animated nodes that float around */}
+        {SKEL_NODES.map((n, i) => (
+          <circle key={`n${i}`} r={n.r} fill={PALETTE[i % PALETTE.length]} opacity="0.6">
+            <animate attributeName="cx" values={`${n.x};${n.x + n.dx};${n.x}`} dur={`${3 + i * 0.5}s`} repeatCount="indefinite" />
+            <animate attributeName="cy" values={`${n.y};${n.y + n.dy};${n.y}`} dur={`${3 + i * 0.5}s`} repeatCount="indefinite" />
+            <animate attributeName="opacity" values="0.4;0.9;0.4" dur={`${1.8 + i * 0.2}s`} repeatCount="indefinite" />
+          </circle>
+        ))}
       </svg>
-      <p className="text-sm text-foreground/50 animate-pulse">Construyendo grafo 3D…</p>
+      <p className="text-sm text-foreground/50 animate-pulse">Cargando grafo…</p>
     </div>
   );
 }

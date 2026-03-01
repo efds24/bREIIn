@@ -90,18 +90,17 @@ export async function askQuestion(
   return res.json();
 }
 
-/** RAG-powered ask scoped to a single document. */
+/** RAG-powered ask scoped to a single document via /search/{docId}. */
 export async function askQuestionAboutDocument(
   sessionId: string,
   docId: string,
   question: string
 ): Promise<{ user_message: ChatMessage; assistant_message: ChatMessage }> {
+  const params = new URLSearchParams({ q: question });
   const res = await fetch(
-    `${API_BASE}/chat/sessions/${sessionId}/ask-doc/${docId}`,
+    `${API_BASE}/search/${docId}?${params}`,
     {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-API-Key": API_KEY },
-      body: JSON.stringify({ question }),
+      headers: { "X-API-Key": API_KEY },
     }
   );
   if (!res.ok) throw new Error(`Error ${res.status}`);

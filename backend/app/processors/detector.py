@@ -17,7 +17,8 @@ class InputType(str, Enum):
 
 
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".wma", ".opus"}
-DOCUMENT_EXTENSIONS = {".pdf", ".docx", ".doc", ".txt", ".md", ".pptx", ".xlsx", ".csv"}
+DOCUMENT_EXTENSIONS = {".pdf", ".docx", ".doc", ".md", ".pptx", ".xlsx", ".csv"}
+TEXT_EXTENSIONS = {".txt"}
 
 YOUTUBE_PATTERNS = [
     r"(?:https?://)?(?:www\.)?youtube\.com/watch\?.*v=[\w-]+",
@@ -67,6 +68,9 @@ def _detect_from_file(filename: str | None, content_type: str | None) -> InputTy
     # Audio by extension
     if ext in AUDIO_EXTENSIONS:
         return InputType.AUDIO
+    # Plain text file (.txt) → treat as note, not document
+    if ext in TEXT_EXTENSIONS:
+        return InputType.TEXT
     # Document by MIME type
     if content_type in (
         "application/pdf",
