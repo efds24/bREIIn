@@ -42,6 +42,13 @@ def connect_db() -> None:
     col = get_collection("entries")
     col.create_index([("type", ASCENDING)])
     col.create_index([("created_at", ASCENDING)])
+    col.create_index([("user_id", ASCENDING)])
+
+    users_col = get_collection("users")
+    users_col.create_index([("email", ASCENDING)], unique=True)
+
+    chat_col = get_collection("chat_sessions")
+    chat_col.create_index([("user_id", ASCENDING)])
 
 
 def close_db() -> None:

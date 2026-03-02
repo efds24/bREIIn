@@ -6,7 +6,7 @@ import uuid
 import time
 import logging
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from qdrant_client.models import Filter, FieldCondition, MatchValue
+from qdrant_client.models import Filter, FieldCondition, MatchValue, PayloadSchemaType
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,20 @@ class EmbeddingService:
             separators=["\n\n", "\n", ". ", " ", ""]
         )
         self.collection_name = QDRANT_COLLECTION
+        self._ensure_payload_indexes()
+
+    def _ensure_payload_indexes(self):
+        """Create payload indexes required for filtered searches."""
+        try:
+            self.qdrant_client.create_payload_index(
+                collection_name=self.collection_name,
+                field_name="user_id",
+                field_schema=PayloadSchemaType.KEYWORD,
+            )
+            logger.info("Created Qdrant payload index on 'user_id'")
+        except Exception:
+            # Index already exists or collection not ready — safe to ignore
+            pass
 
     def generate_embedding(self, text, max_retries=3):
         for attempt in range(max_retries):
@@ -42,7 +56,7 @@ class EmbeddingService:
                     raise
         
     
-    def generate_embeddings_for_doc(self, doc_id, content):
+    def generate_embeddings_for_doc(self, doc_id, content, user_id: str = ""):
         """Split content into chunks, embed each, and store in Qdrant."""
         chunks = self.text_splitter.split_text(content)
         
@@ -52,7 +66,8 @@ class EmbeddingService:
             payload = {
                 "doc_id": doc_id,
                 "chunk_index": i,
-                "text": chunk
+                "text": chunk,
+                "user_id": user_id,
             }
             
             self.qdrant_client.upsert(
@@ -67,15 +82,20 @@ class EmbeddingService:
             )
     
     
-    def query_similar_chunks(self, embeddings: list[list[float]], doc_id: str, top_k=5):
+    def query_similar_chunks(self, embeddings: list[list[float]], doc_id: str, top_k=5, user_id: str = ""):
         from qdrant_client.models import Filter, FieldCondition, MatchValue
         results = []
+        must_not = [FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]
+        must = []
+        if user_id:
+            must.append(FieldCondition(key="user_id", match=MatchValue(value=user_id)))
         for embedding in embeddings:
             search_results = self.qdrant_client.search(
                 collection_name=self.collection_name,
                 query_vector=embedding,
                 query_filter=Filter(
-                    must_not=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]
+                    must=must if must else None,
+                    must_not=must_not,
                 ),
                 limit=top_k
             )
@@ -116,25 +136,22 @@ class EmbeddingService:
             ),
         )
 
-    def search_similar(self, query: str, top_k: int = 10, doc_id: str = None):
-        """Embed a query and return the most similar chunks across all docs."""
+    def search_similar(self, query: str, top_k: int = 10, doc_id: str = None, user_id: str = ""):
+        """Embed a query and return the most similar chunks, filtered by user_id."""
         query_vector = self.generate_embedding(query)
-        # si hay doc_id, significa que solo busca en los chunks de ese doc_id, si no, busca en todos los chunks de todos los documentos
+        must_conditions = []
         if doc_id:
-            results = self.qdrant_client.search(
-                collection_name=self.collection_name,
-                query_vector=query_vector,
-                query_filter=Filter(
-                    must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))]
-                ),
-                limit=top_k
-            )
-        else:
-            results = self.qdrant_client.search(
-                collection_name=self.collection_name,
-                query_vector=query_vector,
-                limit=top_k,
-            )
+            must_conditions.append(FieldCondition(key="doc_id", match=MatchValue(value=doc_id)))
+        if user_id:
+            must_conditions.append(FieldCondition(key="user_id", match=MatchValue(value=user_id)))
+
+        search_filter = Filter(must=must_conditions) if must_conditions else None
+        results = self.qdrant_client.search(
+            collection_name=self.collection_name,
+            query_vector=query_vector,
+            query_filter=search_filter,
+            limit=top_k,
+        )
         return [
             {"doc_id": r.payload["doc_id"], "text": r.payload["text"], "score": r.score, "chunk_index": r.payload["chunk_index"]}
             for r in results

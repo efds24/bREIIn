@@ -1,8 +1,12 @@
 import { Link, Outlet, useLocation } from 'react-router';
-import { MessageSquare, LayoutDashboard, FolderOpen, Github } from 'lucide-react';
+import { MessageSquare, LayoutDashboard, FolderOpen, Github, LogOut, User } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useState } from 'react';
 
 export function Layout() {
   const location = useLocation();
+  const { user, logout } = useAuth();
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
   const tabs = [
     { name: 'Chatbot', path: '/', icon: MessageSquare },
@@ -47,15 +51,54 @@ export function Layout() {
               })}
             </nav>
 
-            <a
-              href="https://github.com/efds24/bREIIn"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-2 rounded-xl text-foreground/50 hover:text-foreground hover:bg-secondary transition-colors"
-              title="Ver en GitHub"
-            >
-              <Github className="w-5 h-5" />
-            </a>
+            <div className="flex items-center gap-1">
+              <a
+                href="https://github.com/efds24/bREIIn"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-2 rounded-xl text-foreground/50 hover:text-foreground hover:bg-secondary transition-colors"
+                title="Ver en GitHub"
+              >
+                <Github className="w-5 h-5" />
+              </a>
+
+              {/* User menu */}
+              <div className="relative">
+                <button
+                  onClick={() => setShowUserMenu(!showUserMenu)}
+                  className="flex items-center gap-2 p-2 rounded-xl hover:bg-secondary transition-colors"
+                  title={user?.name ?? 'Usuario'}
+                >
+                  <div className="w-7 h-7 rounded-full bg-primary/15 flex items-center justify-center">
+                    <span className="text-xs font-semibold text-primary">
+                      {user?.name?.charAt(0).toUpperCase() ?? 'U'}
+                    </span>
+                  </div>
+                  <span className="hidden md:inline text-sm text-foreground/70 max-w-[120px] truncate">
+                    {user?.name}
+                  </span>
+                </button>
+
+                {showUserMenu && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
+                    <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-xl border border-border shadow-xl z-50 overflow-hidden">
+                      <div className="p-3 border-b border-border">
+                        <p className="text-sm font-medium truncate">{user?.name}</p>
+                        <p className="text-xs text-foreground/50 truncate">{user?.email}</p>
+                      </div>
+                      <button
+                        onClick={() => { setShowUserMenu(false); logout(); }}
+                        className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        Cerrar sesión
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </header>

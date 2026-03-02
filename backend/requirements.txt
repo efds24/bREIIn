@@ -25,6 +25,10 @@ nltk==3.9.3
 pymongo==4.16.0          # sync MongoDB driver
 certifi==2026.2.25       # CA certificates for MongoDB Atlas TLS
 
+# Auth
+bcrypt==5.0.0            # password hashing
+PyJWT==2.11.0            # JWT tokens
+
 # Object storage (Google Cloud Storage)
 google-cloud-storage==3.9.0
 

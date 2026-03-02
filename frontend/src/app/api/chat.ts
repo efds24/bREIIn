@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 bREIIn Contributors
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
-const API_KEY = import.meta.env.VITE_API_KEY ?? "";
+import { API_BASE, authHeaders } from "./client";
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -27,7 +26,7 @@ export interface ChatSessionFull extends ChatSessionSummary {
 
 /** List all sessions (without messages), newest first. */
 export async function listSessions(): Promise<ChatSessionSummary[]> {
-  const res = await fetch(`${API_BASE}/chat/sessions`);
+  const res = await fetch(`${API_BASE}/chat/sessions`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`Error ${res.status}`);
   return res.json();
 }
@@ -38,7 +37,7 @@ export async function createSession(
 ): Promise<{ id: string; title: string; created_at: string }> {
   const res = await fetch(`${API_BASE}/chat/sessions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": API_KEY },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ title }),
   });
   if (!res.ok) throw new Error(`Error ${res.status}`);
@@ -47,7 +46,9 @@ export async function createSession(
 
 /** Get a full session with all messages. */
 export async function getSession(sessionId: string): Promise<ChatSessionFull> {
-  const res = await fetch(`${API_BASE}/chat/sessions/${sessionId}`);
+  const res = await fetch(`${API_BASE}/chat/sessions/${sessionId}`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw new Error(`Error ${res.status}`);
   return res.json();
 }
@@ -60,7 +61,7 @@ export async function addMessage(
 ): Promise<ChatMessage> {
   const res = await fetch(`${API_BASE}/chat/sessions/${sessionId}/messages`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": API_KEY },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ role, content }),
   });
   if (!res.ok) throw new Error(`Error ${res.status}`);
@@ -71,7 +72,7 @@ export async function addMessage(
 export async function deleteSession(sessionId: string): Promise<void> {
   const res = await fetch(`${API_BASE}/chat/sessions/${sessionId}`, {
     method: "DELETE",
-    headers: { "X-API-Key": API_KEY },
+    headers: authHeaders(),
   });
   if (!res.ok && res.status !== 204) throw new Error(`Error ${res.status}`);
 }
@@ -83,7 +84,7 @@ export async function askQuestion(
 ): Promise<{ user_message: ChatMessage; assistant_message: ChatMessage }> {
   const res = await fetch(`${API_BASE}/chat/sessions/${sessionId}/ask`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-API-Key": API_KEY },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ question }),
   });
   if (!res.ok) throw new Error(`Error ${res.status}`);
@@ -100,7 +101,7 @@ export async function askQuestionAboutDocument(
   const res = await fetch(
     `${API_BASE}/search/${docId}?${params}`,
     {
-      headers: { "X-API-Key": API_KEY },
+      headers: authHeaders(),
     }
   );
   if (!res.ok) throw new Error(`Error ${res.status}`);

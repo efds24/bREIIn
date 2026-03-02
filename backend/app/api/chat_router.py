@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from app.core.auth import require_api_key
+from app.core.auth import require_api_key, get_current_user
 from app.core.db import get_collection
 from app.models.chat import ChatMessage, ChatSession
 
@@ -46,13 +46,13 @@ def _col():
 # ── Endpoints ─────────────────────────────────────────────────────────────
 
 @router.get("/sessions")
-async def list_sessions():
-    """Return all chat sessions (without messages) sorted by newest first."""
+async def list_sessions(current_user: dict = Depends(get_current_user)):
+    """Return all chat sessions for the current user (without messages) sorted by newest first."""
 
     def _query():
         return list(
             _col()
-            .find({}, {"messages": 0})
+            .find({"user_id": current_user["user_id"]}, {"messages": 0})
             .sort("updated_at", -1)
         )
 
@@ -62,8 +62,8 @@ async def list_sessions():
     return docs
 
 
-@router.post("/sessions", status_code=201, dependencies=[Depends(require_api_key)])
-async def create_session(body: CreateSessionBody):
+@router.post("/sessions", status_code=201)
+async def create_session(body: CreateSessionBody, current_user: dict = Depends(get_current_user)):
     """Create a new empty chat session."""
     now = datetime.now(timezone.utc)
     session = ChatSession(
@@ -75,18 +75,20 @@ async def create_session(body: CreateSessionBody):
     )
 
     def _insert():
-        _col().insert_one(session.to_mongo())
+        doc = session.to_mongo()
+        doc["user_id"] = current_user["user_id"]
+        _col().insert_one(doc)
 
     await asyncio.to_thread(_insert)
     return {"id": session.id, "title": session.title, "created_at": session.created_at.isoformat()}
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: str):
+async def get_session(session_id: str, current_user: dict = Depends(get_current_user)):
     """Return a full session with all messages."""
 
     def _find():
-        return _col().find_one({"_id": session_id})
+        return _col().find_one({"_id": session_id, "user_id": current_user["user_id"]})
 
     doc = await asyncio.to_thread(_find)
     if not doc:
@@ -95,13 +97,13 @@ async def get_session(session_id: str):
     return doc
 
 
-@router.patch("/sessions/{session_id}/title", dependencies=[Depends(require_api_key)])
-async def update_title(session_id: str, body: UpdateTitleBody):
+@router.patch("/sessions/{session_id}/title")
+async def update_title(session_id: str, body: UpdateTitleBody, current_user: dict = Depends(get_current_user)):
     """Update session title."""
 
     def _update():
         return _col().update_one(
-            {"_id": session_id},
+            {"_id": session_id, "user_id": current_user["user_id"]},
             {"$set": {"title": body.title, "updated_at": datetime.now(timezone.utc)}},
         )
 
@@ -111,8 +113,8 @@ async def update_title(session_id: str, body: UpdateTitleBody):
     return {"ok": True}
 
 
-@router.post("/sessions/{session_id}/messages", dependencies=[Depends(require_api_key)])
-async def add_message(session_id: str, body: AddMessageBody):
+@router.post("/sessions/{session_id}/messages")
+async def add_message(session_id: str, body: AddMessageBody, current_user: dict = Depends(get_current_user)):
     """Append a message to a session."""
     msg = ChatMessage(id=uuid.uuid4().hex, role=body.role, content=body.content)
 
@@ -143,12 +145,12 @@ async def add_message(session_id: str, body: AddMessageBody):
     return {"id": msg.id, "role": msg.role, "content": msg.content}
 
 
-@router.delete("/sessions/{session_id}", status_code=204, dependencies=[Depends(require_api_key)])
-async def delete_session(session_id: str):
+@router.delete("/sessions/{session_id}", status_code=204)
+async def delete_session(session_id: str, current_user: dict = Depends(get_current_user)):
     """Delete a chat session."""
 
     def _delete():
-        return _col().delete_one({"_id": session_id})
+        return _col().delete_one({"_id": session_id, "user_id": current_user["user_id"]})
 
     result = await asyncio.to_thread(_delete)
     if result.deleted_count == 0:
@@ -161,8 +163,8 @@ class AskBody(BaseModel):
     question: str
 
 
-@router.post("/sessions/{session_id}/ask", dependencies=[Depends(require_api_key)])
-async def ask(session_id: str, body: AskBody, request: Request):
+@router.post("/sessions/{session_id}/ask")
+async def ask(session_id: str, body: AskBody, request: Request, current_user: dict = Depends(get_current_user)):
     """
     RAG-powered Q&A: embed the question, retrieve relevant chunks from
     Qdrant, gather graph context from Neo4j, build a prompt, and call the LLM.
@@ -175,15 +177,16 @@ async def ask(session_id: str, body: AskBody, request: Request):
     if not llm_service:
         raise HTTPException(503, "LLM service not available")
 
-    # Verify session exists
+    # Verify session exists and belongs to user
     def _find():
-        return _col().find_one({"_id": session_id})
+        return _col().find_one({"_id": session_id, "user_id": current_user["user_id"]})
 
     doc = await asyncio.to_thread(_find)
     if not doc:
         raise HTTPException(404, "Session not found")
 
     question = body.question
+    user_id = current_user["user_id"]
 
     # 1. Save user message
     user_msg = ChatMessage(id=uuid.uuid4().hex, role="user", content=question)
@@ -214,7 +217,7 @@ async def ask(session_id: str, body: AskBody, request: Request):
 
     if embedding_service:
         try:
-            similar = await asyncio.to_thread(embedding_service.search_similar, question, 8)
+            similar = await asyncio.to_thread(embedding_service.search_similar, question, 8, user_id=user_id)
             context_chunks = [hit["text"] for hit in similar]
         except Exception:
             logger.exception("Qdrant retrieval failed (non-fatal)")
@@ -223,7 +226,7 @@ async def ask(session_id: str, body: AskBody, request: Request):
         try:
             # Get graph relationships for the most-relevant doc
             if embedding_service:
-                similar_docs = await asyncio.to_thread(embedding_service.search_similar, question, 3)
+                similar_docs = await asyncio.to_thread(embedding_service.search_similar, question, 3, user_id=user_id)
                 if similar_docs:
                     top_doc_id = similar_docs[0]["doc_id"]
                     rels_query = """

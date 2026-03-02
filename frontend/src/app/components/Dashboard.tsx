@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { Loader2, X, FileText, Link2, Mic, StickyNote, ExternalLink, Play, LayoutGrid, Share2 } from 'lucide-react';
-import { fetchEntries, EntryResponse } from '../api/ingest';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Loader2, X, FileText, Link2, Mic, StickyNote, ExternalLink, Play, LayoutGrid, Share2, Search, Sparkles } from 'lucide-react';
+import { fetchEntries, searchEntries, EntryResponse } from '../api/ingest';
 import { GraphView } from './GraphView';
 
 // Color palette for topic cards
@@ -103,6 +103,10 @@ export function Dashboard() {
   const [selectedTopic, setSelectedTopic] = useState<TopicGroup | null>(null);
   const [viewingDocument, setViewingDocument] = useState<DashDoc | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [matchedIds, setMatchedIds] = useState<Set<string> | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     fetchEntries()
@@ -137,6 +141,43 @@ export function Dashboard() {
     }
   };
 
+  // Debounced semantic search
+  const runSemanticSearch = useCallback((query: string) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (!query.trim()) {
+      setMatchedIds(null);
+      setIsSearching(false);
+      return;
+    }
+    setIsSearching(true);
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const hits = await searchEntries(query.trim());
+        setMatchedIds(new Set(hits.map((h) => h.entry_id)));
+      } catch {
+        // Fallback: don't filter
+        setMatchedIds(null);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 400);
+  }, []);
+
+  useEffect(() => {
+    runSemanticSearch(searchQuery);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [searchQuery, runSemanticSearch]);
+
+  // Filter topics by semantic search results
+  const filteredTopics = matchedIds
+    ? topics
+        .map((topic) => ({
+          ...topic,
+          documents: topic.documents.filter((doc) => matchedIds.has(doc.id)),
+        }))
+        .filter((topic) => topic.documents.length > 0)
+    : topics;
+
   if (isLoading) {
     return (
       <div className="min-h-[calc(100vh-140px)] flex items-center justify-center" style={{ backgroundColor: '#f5f3ff' }}>
@@ -152,12 +193,39 @@ export function Dashboard() {
     <div className="min-h-[calc(100vh-140px)] flex flex-col" style={{ backgroundColor: '#f5f3ff' }}>
       {/* ── Header with toggle ─────────────────────────────────────── */}
       <div className="px-4 sm:px-8 pt-4 sm:pt-8 pb-4">
-        <div className="max-w-screen-2xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-screen-2xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <h2 className="text-lg sm:text-2xl truncate" style={{ color: '#9b87f5', fontWeight: 600 }}>
             {viewMode === 'cards' ? 'Resumen de Temas' : 'Grafo de Conocimiento'}
           </h2>
 
-          <div className="flex items-center bg-white rounded-xl shadow-sm p-1 gap-0.5 shrink-0">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            {/* Search box — only in cards mode */}
+            {viewMode === 'cards' && (
+              <div className="relative flex-1 sm:flex-initial sm:w-72">
+                {isSearching ? (
+                  <Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9b87f5] animate-spin pointer-events-none" />
+                ) : (
+                  <Sparkles className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9b87f5]/60 pointer-events-none" />
+                )}
+                <input
+                  type="text"
+                  placeholder="Búsqueda semántica…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-8 py-2 text-sm rounded-xl border border-border bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-[#9b87f5]/40 transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center bg-white rounded-xl shadow-sm p-1 gap-0.5 shrink-0">
             <button
               onClick={() => setViewMode('cards')}
               className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-all ${
@@ -180,6 +248,7 @@ export function Dashboard() {
               <Share2 className="w-4 h-4" />
               <span className="hidden sm:inline">Grafo</span>
             </button>
+            </div>
           </div>
         </div>
       </div>
@@ -195,11 +264,13 @@ export function Dashboard() {
       <div className="flex-1 p-4 sm:p-8 pt-0">
       <div className="max-w-screen-2xl mx-auto">
 
-        {topics.length === 0 ? (
-          <p className="text-center text-foreground/60">No hay documentos todavía. Añade información desde el Inbox.</p>
+        {filteredTopics.length === 0 ? (
+          <p className="text-center text-foreground/60">
+            {searchQuery ? 'No se encontraron documentos para esta búsqueda.' : 'No hay documentos todavía. Añade información desde el Inbox.'}
+          </p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-            {topics.map((topic) => (
+            {filteredTopics.map((topic) => (
               <div
                 key={topic.name}
                 onClick={() => setSelectedTopic(topic)}

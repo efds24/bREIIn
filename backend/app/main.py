@@ -15,6 +15,7 @@ import uvicorn
 load_dotenv()
 
 from app.api.api_router import router
+from app.api.auth_router import router as auth_router
 from app.api.chat_router import router as chat_router
 from app.core.db import close_db, connect_db
 from app.core.config import EMBEDDING_MODEL, LLM_MODEL
@@ -84,7 +85,7 @@ app.add_middleware(
     allow_origins=_allowed_origins,
     allow_origin_regex=_allow_origin_regex,
     allow_methods=["GET", "POST", "DELETE", "PATCH"],
-    allow_headers=["X-API-Key", "Content-Type"],
+    allow_headers=["X-API-Key", "Content-Type", "Authorization"],
 )
 
 embedding_service = None
@@ -119,6 +120,7 @@ app.state.graph_service = graph_service
 
 
 app.include_router(router)
+app.include_router(auth_router)
 app.include_router(chat_router)
 
 if __name__ == "__main__":

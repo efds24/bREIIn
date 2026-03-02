@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, UploadFile
 
-from app.core.auth import require_api_key
+from app.core.auth import require_api_key, get_current_user
 from app.core.db import get_collection
 from app.core.storage import upload_file, delete_file
 from app.models.entry import IngestionEntry
@@ -132,6 +132,7 @@ def _validate_url(url: str) -> None:
 async def _persist(
     result: dict,
     request: Request,
+    user_id: str,
     file_url: str | None = None,
     source_url: str | None = None,
 ) -> str:
@@ -152,7 +153,7 @@ async def _persist(
             title = ""
     if graph_service:
         entry_id = str(uuid.uuid4())
-        doc_id = graph_service.add_document(doc_id=entry_id, content=content, doc_type=doc_type, title=title, metadata=metadata)
+        doc_id = graph_service.add_document(doc_id=entry_id, content=content, doc_type=doc_type, title=title, metadata=metadata, user_id=user_id)
         doc = graph_service.get_document_by_id(doc_id)
         if doc:
             result["main_category"] = doc.get("main_topic", "")
@@ -163,19 +164,22 @@ async def _persist(
                 file_url=file_url,
                 source_url=source_url,
             )
+            mongo_doc = entry.to_mongo()
+            mongo_doc["user_id"] = user_id
             col = get_collection("entries")
-            await asyncio.to_thread(col.insert_one, entry.to_mongo())
+            await asyncio.to_thread(col.insert_one, mongo_doc)
             
     return entry_id
             
 
 
-@router.post("/ingest", summary="Ingest any type of content", dependencies=[Depends(require_api_key)])
+@router.post("/ingest", summary="Ingest any type of content")
 async def ingest(
     request: Request,
     file: Annotated[UploadFile | None, File(description="Audio or document file")] = None,
     url: Annotated[str | None, Form(description="YouTube URL, web page, or direct file link")] = None,
     text: Annotated[str | None, Form(description="Plain text to store as-is")] = None,
+    current_user: dict = Depends(get_current_user),
 ):
     """
     Ingest content from any source and return structured output.
@@ -250,7 +254,7 @@ async def ingest(
                     "file_url": file_url,
                 },
             }
-            entry_id = await _persist(result, request, file_url=file_url, source_url=url)
+            entry_id = await _persist(result, request, current_user["user_id"], file_url=file_url, source_url=url)
             return {**result, "entry_id": entry_id}
 
         # ── YOUTUBE ────────────────────────────────────────────────────────
@@ -261,7 +265,7 @@ async def ingest(
                 "content": data.get("title", ""),
                 "metadata": data,
             }
-            entry_id = await _persist(result, request, source_url=url)
+            entry_id = await _persist(result, request, current_user["user_id"], source_url=url)
             return {**result, "entry_id": entry_id}
 
         # ── DOCUMENT ───────────────────────────────────────────────────────
@@ -295,7 +299,7 @@ async def ingest(
                     "file_url": file_url,
                 },
             }
-            entry_id = await _persist(result, request, file_url=file_url, source_url=url)
+            entry_id = await _persist(result, request, current_user["user_id"], file_url=file_url, source_url=url)
             return {**result, "entry_id": entry_id}
 
         # ── WEB ────────────────────────────────────────────────────────────
@@ -311,7 +315,7 @@ async def ingest(
                     "raw_text_length": data["raw_text_length"],
                 },
             }
-            entry_id = await _persist(result, request, source_url=url)
+            entry_id = await _persist(result, request, current_user["user_id"], source_url=url)
             return {**result, "entry_id": entry_id}
 
         # ── PLAIN TEXT ─────────────────────────────────────────────────────
@@ -331,7 +335,7 @@ async def ingest(
                     } if file and file.filename else {}),
                 },
             }
-            entry_id = await _persist(result, request)
+            entry_id = await _persist(result, request, current_user["user_id"])
             return {**result, "entry_id": entry_id}
 
     except ValueError as exc:
@@ -347,11 +351,13 @@ async def ingest(
 async def list_entries(
     skip: int = Query(0, ge=0, description="Number of entries to skip"),
     limit: int = Query(50, ge=1, le=200, description="Max entries to return"),
+    current_user: dict = Depends(get_current_user),
 ):
-    """Return entries stored in MongoDB, newest first (paginated)."""
+    """Return entries for the current user, newest first (paginated)."""
     col = get_collection("entries")
+    user_filter = {"user_id": current_user["user_id"]}
     docs = await asyncio.to_thread(
-        lambda: list(col.find().sort("created_at", -1).skip(skip).limit(limit))
+        lambda: list(col.find(user_filter).sort("created_at", -1).skip(skip).limit(limit))
     )
     # Convert ObjectId / datetime for JSON serialisation
     for d in docs:
@@ -361,12 +367,12 @@ async def list_entries(
     return docs
 
 
-@router.delete("/entries/{entry_id}", summary="Delete an entry", dependencies=[Depends(require_api_key)])
-async def delete_entry(entry_id: str, request: Request):
+@router.delete("/entries/{entry_id}", summary="Delete an entry")
+async def delete_entry(entry_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     """Remove an entry from MongoDB, GCS, Qdrant, and Neo4j by _id."""
     col = get_collection("entries")
-    # Fetch entry first to get file_url before deleting
-    entry = await asyncio.to_thread(col.find_one, {"_id": entry_id})
+    # Fetch entry first — must belong to current user
+    entry = await asyncio.to_thread(col.find_one, {"_id": entry_id, "user_id": current_user["user_id"]})
     if not entry:
         raise HTTPException(status_code=404, detail="Entry not found")
 
@@ -403,23 +409,50 @@ async def health():
     return {"status": "ok", "service": "bREIIn ingestion"}
 
 
+@router.get("/entries/search", summary="Semantic search across entries")
+async def entries_search(
+    request: Request,
+    q: str = Query(..., min_length=1, description="Search query"),
+    limit: int = Query(20, ge=1, le=100),
+    current_user: dict = Depends(get_current_user),
+):
+    """Return entry IDs ranked by semantic similarity to the query."""
+    embedding_service = getattr(request.app.state, "embedding_service", None)
+    if not embedding_service:
+        raise HTTPException(503, "Embedding service not available")
+    hits = await asyncio.to_thread(
+        embedding_service.search_similar, q, limit, user_id=current_user["user_id"]
+    )
+    # Deduplicate by doc_id, keep highest score
+    best: dict[str, float] = {}
+    for h in hits:
+        did = h["doc_id"]
+        best[did] = max(best.get(did, 0), h["score"])
+    ranked = sorted(best.items(), key=lambda x: x[1], reverse=True)
+    return [{"entry_id": eid, "score": score} for eid, score in ranked]
+
+
 @router.get("/graph/visualize", summary="Get graph data for visualization")
-async def graph_visualize(request: Request, limit: int = Query(50, ge=1, le=500)):
+async def graph_visualize(
+    request: Request,
+    limit: int = Query(50, ge=1, le=500),
+    current_user: dict = Depends(get_current_user),
+):
     """Return nodes and relationships for graph visualization."""
     graph_service = getattr(request.app.state, "graph_service", None)
     if not graph_service:
         raise HTTPException(503, "Graph service not available")
-    data = await asyncio.to_thread(graph_service.visualize_graph, limit)
+    data = await asyncio.to_thread(graph_service.visualize_graph, limit, user_id=current_user["user_id"])
     return data
 
 
 @router.get("/graph/stats", summary="Get knowledge graph statistics")
-async def graph_stats(request: Request):
+async def graph_stats(request: Request, current_user: dict = Depends(get_current_user)):
     """Return statistics about the document knowledge graph."""
     graph_service = getattr(request.app.state, "graph_service", None)
     if not graph_service:
         raise HTTPException(503, "Graph service not available")
-    stats = await asyncio.to_thread(graph_service.get_document_stats)
+    stats = await asyncio.to_thread(graph_service.get_document_stats, user_id=current_user["user_id"])
     return stats
 
 
@@ -427,6 +460,7 @@ async def graph_stats(request: Request):
 async def semantic_search(
     request: Request,
     q: str = Query(..., min_length=1, description="Search query"),
+    current_user: dict = Depends(get_current_user),
 ):
     """Search documents by semantic similarity using Qdrant."""
     graph_service = getattr(request.app.state, "graph_service", None)
@@ -439,7 +473,8 @@ async def semantic_search(
 async def search_related(
     request: Request,
     doc_id: str = Path(..., description="Document ID to find related information for"),
-    q: str = Query("", description="Optional query to refine results (e.g. 'Find similar documents about machine learning')"),
+    q: str = Query("", description="Optional query to refine results"),
+    current_user: dict = Depends(get_current_user),
 ):
     """Find related documents by semantic similarity using Qdrant."""
     graph_service = getattr(request.app.state, "graph_service", None)
