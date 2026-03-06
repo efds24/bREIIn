@@ -106,3 +106,16 @@ export async function askQuestionAboutDocument(
   if (!res.ok) throw new Error(`Error ${res.status}`);
   return res.json();
 }
+
+
+export async function getDailyDigest(sessionId: string): Promise<{ user_message: ChatMessage; assistant_message: ChatMessage }> {
+  console.log("lfkjsdklfs")
+  const res = await fetch(
+    `${API_BASE}/chat/sessions/${sessionId}/daily_digest`,
+    {
+      headers: { "X-API-Key": API_KEY },
+    }
+  );
+  if (!res.ok) throw new Error(`Error ${res.status}`);
+  return res.json();
+}

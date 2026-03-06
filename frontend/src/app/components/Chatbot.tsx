@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Send, ChevronLeft, ChevronRight, FileText, Tag, X, Mic, StickyNote, Loader2, History, MessageSquare, Plus, Focus, XCircle } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import { useRef } from "react";
 import { fetchEntries } from '../api/ingest';
 import {
   listSessions,
@@ -11,6 +12,7 @@ import {
   askQuestionAboutDocument,
   ChatSessionSummary,
   ChatMessage,
+  getDailyDigest,
 } from '../api/chat';
 
 interface Message {
@@ -42,7 +44,7 @@ const TOPIC_COLORS = [
 ];
 
 const EXAMPLE_QUESTIONS = [
-  '¿Qué documentos tengo sobre tecnología?',
+  'Resumen del día',
   '¿Cuál es el presupuesto para este año?',
   'Resume las ideas del nuevo producto',
   '¿Qué temas he guardado sobre diseño?',
@@ -81,6 +83,8 @@ export function Chatbot() {
 
   // ── Documento enfocado (preguntas sobre un solo doc) ─────────────────
   const [focusedDoc, setFocusedDoc] = useState<ChatDoc | null>(null);
+
+
 
   // Cargar historial del backend al montar
   useEffect(() => {
@@ -155,6 +159,7 @@ export function Chatbot() {
       .catch((err) => console.error('Error loading chatbot data:', err))
       .finally(() => setIsLoading(false));
   }, []);
+
   const handleSendMessage = async () => {
     if (!inputValue.trim()) return;
 
@@ -224,8 +229,71 @@ export function Chatbot() {
     }
   };
 
+  const handleDailyDigest = async (question: string) => {
+    if (!inputValue.trim()) return;
+    const userText = question;
+    setInputValue('');
+
+    // Optimistic UI: show the user message immediately
+    const tempUserMsg: Message = {
+      id: `tmp-${Date.now()}`,
+      role: 'user',
+      content: userText
+    };
+    setMessages((prev) => [...prev, tempUserMsg]);
+
+    try {
+      // Create session on first message
+      let sessionId = activeSessionId;
+      if (!sessionId) {
+        const created = await createSession(userText.slice(0, 50));
+        sessionId = created.id;
+        setActiveSessionId(sessionId);
+      }
+
+      // Show typing indicator
+      const typingMsg: Message = { id: `typing-${Date.now()}`, role: 'assistant', content: '...' };
+      setMessages((prev) => [...prev, typingMsg]);
+
+      // Call RAG-powered ask endpoint (scoped to doc if focused)
+      let user_message: { id: string; content: string };
+      let assistant_message: { id: string; content: string };
+
+    
+      const data = await getDailyDigest(sessionId);
+      user_message = data.user_message;
+      assistant_message = data.assistant_message;
+
+      // Replace temp user msg with persisted one, remove typing, add real answer
+      setMessages((prev) =>
+        prev
+          .filter((m) => m.id !== typingMsg.id)
+          .map((m) => (m.id === tempUserMsg.id ? { ...m, id: user_message.id } : m))
+          .concat({
+            id: assistant_message.id,
+            role: 'assistant',
+            content: assistant_message.content
+          })
+      );
+
+      // Refresh sidebar history
+      await refreshHistory();
+    } catch (err) {
+      console.error('Error sending message:', err);
+      setMessages((prev) => [
+        ...prev,
+        { id: `err-${Date.now()}`, role: 'assistant', content: 'Error al enviar el mensaje. Inténtalo de nuevo.' },
+      ]);
+    }
+  };
+
   const handleExampleClick = (question: string) => {
     setInputValue(question);
+  };
+
+  const handleDailyDigestBtn = (question: string) =>{
+    setInputValue(question);
+    handleDailyDigest(question);
   };
 
   // Filter documents by selected topic (mainCategory)
@@ -429,7 +497,13 @@ export function Chatbot() {
                 {EXAMPLE_QUESTIONS.map((question, index) => (
                   <button
                     key={index}
-                    onClick={() => handleExampleClick(question)}
+                    onClick={() => {
+                      if (index === 0) {
+                        handleDailyDigestBtn(question);
+                      } else {
+                        handleExampleClick(question);
+                      }
+                    }}
                     className="p-4 bg-white border-2 border-primary/20 rounded-xl hover:border-primary hover:shadow-md transition-all text-left"
                   >
                     <p className="text-sm text-foreground/80">{question}</p>
